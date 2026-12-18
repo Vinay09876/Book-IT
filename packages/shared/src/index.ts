@@ -2,3 +2,4 @@ export * from "./constants";
 export * from "./money";
 export * from "./seat-layout";
 export * from "./api";
+export * from "./wikidata";

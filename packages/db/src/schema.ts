@@ -181,7 +181,8 @@ export const movies = pgTable(
     posterUrl: text(),
     backdropUrl: text(),
     trailerUrl: text(),
-    tmdbId: integer().unique(),
+    /** Wikidata item id (e.g. "Q123456"), used for metadata auto-fill. */
+    wikidataId: text().unique(),
     status: movieStatus().notNull().default("draft"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

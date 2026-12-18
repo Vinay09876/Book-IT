@@ -13,8 +13,7 @@
 - The **box-office counter** uses the same system (counter mode), so online and offline sales
   share one seat inventory and a seat can never be sold twice.
 - Revenue: a convenience fee per ticket (covers the payment gateway's ~2%, plus margin).
-- Movie metadata: TMDB during development. Before going commercial, use an admin-entered catalogue
-  or a commercial TMDB agreement. Posters come from distributors and theatres.
+- Movie metadata: **Wikidata** (CC0, free for commercial use) for auto-fill, plus admin entry. Posters are uploaded by us or theatres (from distributors).
 - Theatre discovery (to approach for sales): OpenStreetMap Overpass API (`amenity=cinema`).
 
 ## 2. Roles
@@ -88,8 +87,9 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Push to GitHub
 - [x] First migration generated (`packages/db/migrations/0000_init.sql`), validated in Postgres
 - [x] Neon DB created (Singapore), migration applied
-- [x] Seed script `npm run db:seed` (cities, theatres, screens, TMDB or sample movies, 5 days of shows)
-- [x] Seed run against Neon (sample movies; rerun with TMDB_TOKEN for real ones)
+- [x] Seed script `npm run db:seed` (cities, theatres, screens, Wikidata or sample movies, 5 days of shows)
+- [x] Seed run against Neon with real recent Indian releases from Wikidata
+- [x] TMDB rejected: commercial use costs $149/month
 
 ### Phase 1 — Customer MVP
 - [ ] City selector (remembered in a cookie)
@@ -104,6 +104,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 ### Phase 2 — Partner panel
 - [ ] Partner sign-up → admin approval
 - [ ] Theatre profile, screens, **seat-layout builder**
+- [ ] Admin "Add movie" with Wikidata search + auto-fill (shared/src/wikidata.ts), poster upload to R2
 - [ ] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type
 - [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
 - [ ] QR scanner check-in (works in a phone browser)

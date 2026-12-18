@@ -4,16 +4,18 @@
  *   npm run db:seed            # refuses if data already exists
  *   npm run db:seed -- --reset # wipes ALL tables first (development only!)
  *
- * Movies come from TMDB when TMDB_TOKEN is set in packages/db/.env, otherwise built-in samples.
+ * Movies: real recent and upcoming Indian releases from Wikidata (CC0, free for commercial use).
+ * If Wikidata can't be reached, built-in sample movies are used instead.
+ * Wikidata has no posters, and runtime is often missing (DEFAULT_RUNTIME is used): admins fill these in.
  * Theatres are fictional placeholders until real partners are onboarded.
  */
 import { sql } from "drizzle-orm";
 import {
-  CERTIFICATES,
+  fetchIndianFilms,
   layoutSeatIds,
   seatLayoutSchema,
-  type Certificate,
   type SeatLayout,
+  type WikidataFilm,
 } from "@bookit/shared";
 import { createDb } from "./index";
 import * as s from "./schema";
@@ -23,7 +25,6 @@ try {
 } catch {}
 
 const DATABASE_URL = process.env.DATABASE_URL;
-const TMDB_TOKEN = process.env.TMDB_TOKEN;
 const RESET = process.argv.includes("--reset");
 if (!DATABASE_URL) throw new Error("DATABASE_URL missing. See SETUP_ACCOUNTS.md step 2.");
 
@@ -68,76 +69,38 @@ function buildLayout(rows: { labels: string; type: string }[], perRow: number, a
   return seatLayoutSchema.parse(layout);
 }
 
-const LANG: Record<string, string> = {
-  hi: "Hindi", en: "English", te: "Telugu", ta: "Tamil", ml: "Malayalam", kn: "Kannada",
-  mr: "Marathi", bn: "Bengali", pa: "Punjabi", gu: "Gujarati", ja: "Japanese", ko: "Korean",
-};
-
 type MovieSeed = Omit<typeof s.movies.$inferInsert, "id" | "createdAt" | "updatedAt">;
 
 // ---------- movies ----------
-async function tmdb<T>(path: string): Promise<T> {
-  const res = await fetch(`https://api.themoviedb.org/3${path}`, {
-    headers: { Authorization: `Bearer ${TMDB_TOKEN}`, accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`TMDB ${path} -> ${res.status} ${await res.text()}`);
-  return res.json() as Promise<T>;
+/** Used for scheduling when Wikidata has no runtime. Admins correct it later. */
+const DEFAULT_RUNTIME = 150;
+
+function filmToSeed(f: WikidataFilm, status: "now_showing" | "coming_soon"): MovieSeed {
+  return {
+    title: f.title,
+    slug: `${slugify(f.title) || "movie"}-${f.wikidataId.toLowerCase()}`,
+    synopsis: null,
+    durationMin: f.durationMin ?? DEFAULT_RUNTIME,
+    languages: f.languages.slice(0, 3),
+    genres: f.genres,
+    cast: f.cast.map((name) => ({ name })),
+    releaseDate: f.releaseDate,
+    wikidataId: f.wikidataId,
+    status,
+  };
 }
 
-interface TmdbList { results: { id: number }[] }
-interface TmdbMovie {
-  id: number; title: string; overview: string; runtime: number | null; release_date: string;
-  poster_path: string | null; backdrop_path: string | null; original_language: string;
-  spoken_languages: { iso_639_1: string }[]; genres: { name: string }[];
-  release_dates?: { results: { iso_3166_1: string; release_dates: { certification: string }[] }[] };
-  videos?: { results: { site: string; type: string; key: string }[] };
-  credits?: { cast: { name: string; character: string; profile_path: string | null }[] };
-}
-
-async function moviesFromTmdb(): Promise<MovieSeed[]> {
-  const img = (p: string | null, size: string) => (p ? `https://image.tmdb.org/t/p/${size}${p}` : null);
-  const lists = [
-    { path: "/movie/now_playing?region=IN&language=en-IN&page=1", status: "now_showing" as const, take: 8 },
-    { path: "/movie/upcoming?region=IN&language=en-IN&page=1", status: "coming_soon" as const, take: 4 },
+/** Indian films released in the last ~7 weeks (now showing) and the next ~6 weeks (coming soon). */
+async function moviesFromWikidata(): Promise<MovieSeed[]> {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const today = day(0);
+  const films = (await fetchIndianFilms(day(-50), day(40))).filter((f) => f.languages.length > 0 && f.releaseDate);
+  const nowShowing = films.filter((f) => f.releaseDate! <= today).slice(-10); // 10 most recent
+  const comingSoon = films.filter((f) => f.releaseDate! > today).slice(0, 6);
+  return [
+    ...nowShowing.map((f) => filmToSeed(f, "now_showing")),
+    ...comingSoon.map((f) => filmToSeed(f, "coming_soon")),
   ];
-  const out: MovieSeed[] = [];
-  const seen = new Set<number>();
-  for (const l of lists) {
-    const ids = (await tmdb<TmdbList>(l.path)).results.map((r) => r.id).filter((id) => !seen.has(id));
-    for (const id of ids.slice(0, l.take)) {
-      seen.add(id);
-      const m = await tmdb<TmdbMovie>(`/movie/${id}?append_to_response=release_dates,videos,credits&language=en-IN`);
-      const rawCert = m.release_dates?.results
-        .find((r) => r.iso_3166_1 === "IN")
-        ?.release_dates.find((d) => d.certification)?.certification.replace(/\s+/g, "");
-      const certificate = CERTIFICATES.includes(rawCert as Certificate) ? (rawCert as Certificate) : null;
-      const languages = [
-        ...new Set([m.original_language, ...m.spoken_languages.map((x) => x.iso_639_1)].map((c) => LANG[c]).filter(Boolean)),
-      ] as string[];
-      const trailer = m.videos?.results.find((v) => v.site === "YouTube" && v.type === "Trailer");
-      out.push({
-        title: m.title,
-        slug: `${slugify(m.title)}-${m.id}`,
-        synopsis: m.overview || null,
-        durationMin: m.runtime || 120,
-        languages: languages.length ? languages.slice(0, 3) : ["English"],
-        genres: m.genres.map((g) => g.name),
-        cast: (m.credits?.cast ?? []).slice(0, 8).map((c) => ({
-          name: c.name,
-          role: c.character || undefined,
-          photoUrl: img(c.profile_path, "w185") ?? undefined,
-        })),
-        certificate,
-        releaseDate: m.release_date || null,
-        posterUrl: img(m.poster_path, "w500"),
-        backdropUrl: img(m.backdrop_path, "w1280"),
-        trailerUrl: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
-        tmdbId: m.id,
-        status: l.status,
-      });
-    }
-  }
-  return out;
 }
 
 const SAMPLE_MOVIES: MovieSeed[] = [
@@ -162,8 +125,16 @@ async function main() {
     }
   }
 
-  console.log(TMDB_TOKEN ? "Fetching movies from TMDB…" : "No TMDB_TOKEN: using sample movies.");
-  const movieRows = await db.insert(s.movies).values(TMDB_TOKEN ? await moviesFromTmdb() : SAMPLE_MOVIES).returning();
+  console.log("Fetching recent Indian releases from Wikidata…");
+  let movies = await moviesFromWikidata().catch((e: unknown) => {
+    console.warn(`Wikidata unavailable (${String(e)}).`);
+    return [] as MovieSeed[];
+  });
+  if (!movies.some((m) => m.status === "now_showing")) {
+    console.warn("No usable Wikidata movies: using built-in sample movies.");
+    movies = SAMPLE_MOVIES;
+  }
+  const movieRows = await db.insert(s.movies).values(movies).returning();
   const nowShowing = movieRows.filter((m) => m.status === "now_showing");
 
   const [indore] = await db

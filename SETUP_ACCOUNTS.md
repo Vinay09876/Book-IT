@@ -8,7 +8,7 @@ those files are gitignored.
 |---|---|---|---|
 | 1 | GitHub repo | **Now** | Free |
 | 2 | Neon (Postgres database) | Start of Phase 1 | Free |
-| 3 | TMDB (demo movie data) | Start of Phase 1 (seed data) | Free |
+| 3 | ~~TMDB~~ not needed (movie data comes from Wikidata) | — | — |
 | 4 | Google OAuth (Sign in with Google) | Phase 1, auth step | Free |
 | 5 | Resend (emails) | Phase 1, ticket email step | Free |
 | 6 | Razorpay (payments, test mode) | Phase 1, checkout step | Free |
@@ -44,18 +44,9 @@ Claude will then run `git remote add origin <url>` and push.
 
 ---
 
-## 3. TMDB (demo movie data) — start of Phase 1
-1. Go to https://www.themoviedb.org/signup, create an account and verify your email.
-2. Profile picture (top right) → **Settings** → **API** → **Create** → choose **Developer**.
-3. Fill the form: type "Website", URL `https://bookit.vinaycode.com`, short description
-   "Movie ticket booking app in development".
-4. Copy the **API Read Access Token** (the long one, starts with `eyJ…`).
-5. **Paste it here:** in `packages/db/.env`, add:
-   ```
-   TMDB_TOKEN="eyJ..."
-   ```
-> Note: TMDB is free for non-commercial use. Before going commercial we'll switch to an
-> admin-entered catalogue or request a commercial agreement (PLAN.md §1).
+## 3. Movie data: no account needed
+TMDB was dropped: commercial use costs $149/month. Movie details come from **Wikidata**
+(free, public-domain data, commercial use allowed) and admin entry. Posters are uploaded by us or the theatres.
 
 ---
 
@@ -136,7 +127,7 @@ Then: Razorpay Dashboard → **Activate account** → fill the forms → after a
 ## Where every secret lives (summary)
 | File | Used by | Contains |
 |---|---|---|
-| `packages/db/.env` | migrations, seed (your PC) | `DATABASE_URL`, `TMDB_TOKEN` |
+| `packages/db/.env` | migrations, seed (your PC) | `DATABASE_URL` |
 | `apps/api/.dev.vars` | local API | Google, Resend, Razorpay keys |
 | `apps/web/.env.local` | local website | `NEXT_PUBLIC_API_URL` (not secret) |
 | Cloudflare (`wrangler secret put`) | production | same keys as `.dev.vars` |

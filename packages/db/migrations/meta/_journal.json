@@ -8,6 +8,20 @@
       "when": 1797590022487,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797591291123,
+      "tag": "0001_drop_tmdb_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797591294128,
+      "tag": "0002_add_wikidata_id",
+      "breakpoints": true
     }
   ]
 }
