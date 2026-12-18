@@ -1,0 +1,207 @@
+/**
+ * Public, read-only catalogue endpoints. Responses are cacheable at the edge:
+ * browsing is ~90% of traffic and must not hit the database on every request.
+ */
+import { Hono } from "hono";
+import { and, asc, eq, gt, gte, lt, sql } from "drizzle-orm";
+import { schema as s } from "@bookit/db";
+import type { AppEnv } from "../types";
+
+export const catalog = new Hono<AppEnv>();
+
+const cache = (seconds: number) => `public, max-age=${seconds}, s-maxage=${seconds}, stale-while-revalidate=${seconds * 5}`;
+
+/** Start and end (UTC) of a calendar day in India. `date` = YYYY-MM-DD. */
+function istDayRange(date: string): [Date, Date] | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return null;
+  const start = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!) - 330 * 60_000);
+  return [start, new Date(start.getTime() + 86_400_000)];
+}
+
+const istDateSql = sql<string>`to_char(${s.shows.startsAt} AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')`;
+
+const movieCard = {
+  id: s.movies.id,
+  slug: s.movies.slug,
+  title: s.movies.title,
+  posterUrl: s.movies.posterUrl,
+  certificate: s.movies.certificate,
+  languages: s.movies.languages,
+  genres: s.movies.genres,
+  durationMin: s.movies.durationMin,
+  releaseDate: s.movies.releaseDate,
+};
+
+/** GET /cities */
+catalog.get("/cities", async (c) => {
+  const rows = await c
+    .get("db")
+    .select({ id: s.cities.id, name: s.cities.name, slug: s.cities.slug, state: s.cities.state })
+    .from(s.cities)
+    .where(eq(s.cities.isActive, true))
+    .orderBy(asc(s.cities.name));
+  c.header("Cache-Control", cache(3600));
+  return c.json(rows);
+});
+
+/**
+ * GET /movies?city=indore
+ * nowShowing = movies with upcoming shows at active theatres in that city.
+ */
+catalog.get("/movies", async (c) => {
+  const city = c.req.query("city");
+  if (!city) return c.json({ error: "city_required" }, 400);
+  const db = c.get("db");
+
+  const nowShowing = await db
+    .selectDistinctOn([s.movies.id], movieCard)
+    .from(s.shows)
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
+    .where(
+      and(
+        eq(s.cities.slug, city),
+        eq(s.theatres.status, "active"),
+        eq(s.shows.status, "scheduled"),
+        gt(s.shows.startsAt, new Date()),
+      ),
+    )
+    .orderBy(s.movies.id);
+  nowShowing.sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""));
+
+  const comingSoon = await db
+    .select(movieCard)
+    .from(s.movies)
+    .where(eq(s.movies.status, "coming_soon"))
+    .orderBy(asc(s.movies.releaseDate))
+    .limit(20);
+
+  c.header("Cache-Control", cache(60));
+  return c.json({ nowShowing, comingSoon });
+});
+
+/** GET /movies/:slug */
+catalog.get("/movies/:slug", async (c) => {
+  const [movie] = await c.get("db").select().from(s.movies).where(eq(s.movies.slug, c.req.param("slug"))).limit(1);
+  if (!movie || movie.status === "draft") return c.json({ error: "not_found" }, 404);
+  c.header("Cache-Control", cache(300));
+  return c.json(movie);
+});
+
+/**
+ * GET /movies/:slug/showtimes?city=indore&date=2026-12-19
+ * Returns the dates that have shows, and the theatres + shows for `date`
+ * (default: first available date).
+ */
+catalog.get("/movies/:slug/showtimes", async (c) => {
+  const city = c.req.query("city");
+  if (!city) return c.json({ error: "city_required" }, 400);
+  const db = c.get("db");
+
+  const base = and(
+    eq(s.movies.slug, c.req.param("slug")),
+    eq(s.cities.slug, city),
+    eq(s.theatres.status, "active"),
+    eq(s.shows.status, "scheduled"),
+    gt(s.shows.startsAt, new Date()),
+  );
+
+  const dateRows = await db
+    .selectDistinct({ date: istDateSql })
+    .from(s.shows)
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
+    .where(base)
+    .orderBy(istDateSql)
+    .limit(7);
+  const dates = dateRows.map((r) => r.date);
+
+  const date = c.req.query("date") ?? dates[0];
+  const range = date ? istDayRange(date) : null;
+  if (date && !range) return c.json({ error: "invalid_date" }, 400);
+
+  const rows = range
+    ? await db
+        .select({
+          showId: s.shows.id,
+          startsAt: s.shows.startsAt,
+          language: s.shows.language,
+          format: s.shows.format,
+          prices: s.shows.prices,
+          theatreId: s.theatres.id,
+          theatreName: s.theatres.name,
+          theatreSlug: s.theatres.slug,
+          theatreAddress: s.theatres.address,
+        })
+        .from(s.shows)
+        .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+        .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+        .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
+        .where(and(base, gte(s.shows.startsAt, range[0]), lt(s.shows.startsAt, range[1])))
+        .orderBy(asc(s.theatres.name), asc(s.shows.startsAt))
+    : [];
+
+  const theatres = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      slug: string;
+      address: string;
+      shows: { id: string; startsAt: Date; language: string; format: string; minPricePaise: number }[];
+    }
+  >();
+  for (const r of rows) {
+    let t = theatres.get(r.theatreId);
+    if (!t) {
+      t = { id: r.theatreId, name: r.theatreName, slug: r.theatreSlug, address: r.theatreAddress, shows: [] };
+      theatres.set(r.theatreId, t);
+    }
+    t.shows.push({
+      id: r.showId,
+      startsAt: r.startsAt,
+      language: r.language,
+      format: r.format,
+      minPricePaise: Math.min(...Object.values(r.prices)),
+    });
+  }
+
+  c.header("Cache-Control", cache(60));
+  return c.json({ dates, date: date ?? null, theatres: [...theatres.values()] });
+});
+
+/** Everything the seat page needs except live seat status. */
+export async function loadShow(db: AppEnv["Variables"]["db"], showId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(showId)) return null;
+  const [row] = await db
+    .select({
+      id: s.shows.id,
+      startsAt: s.shows.startsAt,
+      endsAt: s.shows.endsAt,
+      language: s.shows.language,
+      format: s.shows.format,
+      prices: s.shows.prices,
+      status: s.shows.status,
+      movie: { slug: s.movies.slug, title: s.movies.title, certificate: s.movies.certificate, durationMin: s.movies.durationMin },
+      theatre: { name: s.theatres.name, address: s.theatres.address, convenienceFeePaise: s.theatres.convenienceFeePaise },
+      screen: { name: s.screens.name, layout: s.screens.layout },
+    })
+    .from(s.shows)
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+    .innerJoin(s.screens, eq(s.screens.id, s.shows.screenId))
+    .where(eq(s.shows.id, showId))
+    .limit(1);
+  return row ?? null;
+}
+
+/** GET /shows/:showId */
+catalog.get("/shows/:showId", async (c) => {
+  const show = await loadShow(c.get("db"), c.req.param("showId"));
+  if (!show) return c.json({ error: "not_found" }, 404);
+  c.header("Cache-Control", cache(300));
+  return c.json(show);
+});

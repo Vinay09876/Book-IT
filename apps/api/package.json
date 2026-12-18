@@ -10,7 +10,9 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@bookit/db": "^0.0.0",
     "@bookit/shared": "^0.0.0",
+    "drizzle-orm": "^0.45.4",
     "hono": "^5.0.3"
   },
   "devDependencies": {

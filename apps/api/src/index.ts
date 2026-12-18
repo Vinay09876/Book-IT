@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { holdSeatsRequestSchema } from "@bookit/shared";
+import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
+import { withDb } from "./db";
+import { catalog, loadShow } from "./routes/catalog";
+import type { AppEnv, Bindings } from "./types";
 
 export { ShowSeats } from "./show-seats";
-
-type AppEnv = { Bindings: Env; Variables: { userId: string | null } };
 
 const app = new Hono<AppEnv>();
 
@@ -25,7 +26,15 @@ app.use("*", async (c, next) => {
 
 app.get("/health", (c) => c.json({ ok: true, env: c.env.ENVIRONMENT }));
 
-const seatsFor = (env: Env, showId: string) => env.SHOW_SEATS.get(env.SHOW_SEATS.idFromName(showId));
+// ---------- catalogue (DB-backed, cacheable) ----------
+app.use("/cities", withDb);
+app.use("/movies", withDb);
+app.use("/movies/*", withDb);
+app.get("/shows/:showId", withDb);
+app.route("/", catalog);
+
+// ---------- live seats (Durable Object) ----------
+const seatsFor = (env: Bindings, showId: string) => env.SHOW_SEATS.get(env.SHOW_SEATS.idFromName(showId));
 
 /** Live seat status for a show. Never cache: it changes every second during a rush. */
 app.get("/shows/:showId/seats", async (c) => {
@@ -34,16 +43,25 @@ app.get("/shows/:showId/seats", async (c) => {
   return c.json(state);
 });
 
-app.post("/shows/:showId/hold", async (c) => {
+app.post("/shows/:showId/hold", withDb, async (c) => {
   const userId = c.get("userId");
   if (!userId) return c.json({ error: "unauthorized" }, 401);
 
   const body = holdSeatsRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
 
-  // TODO (Phase 1): load the show + screen layout from the DB, reject unknown seat ids
-  // and shows that have started or are cancelled.
-  const result = await seatsFor(c.env, c.req.param("showId")).hold(userId, body.data.seatIds);
+  const showId = c.req.param("showId");
+  const show = await loadShow(c.get("db"), showId);
+  if (!show) return c.json({ error: "not_found" }, 404);
+  if (show.status !== "scheduled" || show.startsAt.getTime() <= Date.now())
+    return c.json({ error: "show_unavailable" }, 409);
+
+  const valid = new Set(layoutSeatIds(show.screen.layout));
+  const unknown = body.data.seatIds.filter((id) => !valid.has(id));
+  if (unknown.length) return c.json({ error: "invalid_seats", unknown }, 400);
+
+  const result = await seatsFor(c.env, showId).hold(userId, body.data.seatIds);
+  c.header("Cache-Control", "no-store");
   return c.json(result, result.ok ? 200 : 409);
 });
 
