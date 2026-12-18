@@ -79,7 +79,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 
 ## 5. Phases & tasks
 
-### Phase 0 — Foundation ✅ (in progress)
+### Phase 0 — Foundation ✅
 - [x] Monorepo (npm workspaces): `apps/web`, `apps/api`, `packages/db`, `packages/shared`
 - [x] Docs: PLAN.md, CLAUDE.md, SETUP_ACCOUNTS.md
 - [x] DB schema (Drizzle)
@@ -87,9 +87,9 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Next.js app + OpenNext Cloudflare config
 - [x] Push to GitHub
 - [x] First migration generated (`packages/db/migrations/0000_init.sql`), validated in Postgres
-- [ ] Neon DB created, migration applied  ← waiting on account (SETUP_ACCOUNTS.md step 2)
+- [x] Neon DB created (Singapore), migration applied
 - [x] Seed script `npm run db:seed` (cities, theatres, screens, TMDB or sample movies, 5 days of shows)
-- [ ] Seed run against Neon
+- [x] Seed run against Neon (sample movies; rerun with TMDB_TOKEN for real ones)
 
 ### Phase 1 — Customer MVP
 - [ ] City selector (remembered in a cookie)
