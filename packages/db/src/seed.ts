@@ -137,20 +137,20 @@ async function main() {
   const movieRows = await db.insert(s.movies).values(movies).returning();
   const nowShowing = movieRows.filter((m) => m.status === "now_showing");
 
-  const [indore] = await db
+  const [mumbai] = await db
     .insert(s.cities)
     .values([
-      { name: "Indore", slug: "indore", state: "Madhya Pradesh" },
-      { name: "Bhopal", slug: "bhopal", state: "Madhya Pradesh" },
+      { name: "Mumbai", slug: "mumbai", state: "Maharashtra" },
+      { name: "Pune", slug: "pune", state: "Maharashtra" },
     ])
     .returning();
 
   const theatreRows = await db
     .insert(s.theatres)
     .values([
-      { cityId: indore!.id, name: "Shree Talkies", slug: "shree-talkies-vijay-nagar", address: "Vijay Nagar, Indore", status: "active", convenienceFeePaise: 2000 },
-      { cityId: indore!.id, name: "Ratna Cinema", slug: "ratna-cinema-rajwada", address: "Rajwada, Indore", status: "active", convenienceFeePaise: 2000 },
-      { cityId: indore!.id, name: "Anand Picture Palace", slug: "anand-picture-palace-palasia", address: "Palasia, Indore", status: "active", convenienceFeePaise: 1500 },
+      { cityId: mumbai!.id, name: "Shree Talkies", slug: "shree-talkies-andheri-west", address: "Andheri West, Mumbai", status: "active", convenienceFeePaise: 2000 },
+      { cityId: mumbai!.id, name: "Ratna Cinema", slug: "ratna-cinema-dadar", address: "Dadar, Mumbai", status: "active", convenienceFeePaise: 2000 },
+      { cityId: mumbai!.id, name: "Anand Picture Palace", slug: "anand-picture-palace-borivali", address: "Borivali West, Mumbai", status: "active", convenienceFeePaise: 1500 },
     ])
     .returning();
 

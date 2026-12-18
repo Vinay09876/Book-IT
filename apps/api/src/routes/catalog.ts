@@ -46,7 +46,7 @@ catalog.get("/cities", async (c) => {
 });
 
 /**
- * GET /movies?city=indore
+ * GET /movies?city=mumbai
  * nowShowing = movies with upcoming shows at active theatres in that city.
  */
 catalog.get("/movies", async (c) => {
@@ -91,7 +91,7 @@ catalog.get("/movies/:slug", async (c) => {
 });
 
 /**
- * GET /movies/:slug/showtimes?city=indore&date=2026-12-19
+ * GET /movies/:slug/showtimes?city=mumbai&date=2026-12-19
  * Returns the dates that have shows, and the theatres + shows for `date`
  * (default: first available date).
  */

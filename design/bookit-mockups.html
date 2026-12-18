@@ -108,7 +108,7 @@
             <div class="logo sg">Book<span>It</span></div>
             <button class="city">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7FA6FF" stroke-width="2" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
-              Indore
+              Mumbai
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9AA8C4" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </button>
           </div>
@@ -122,7 +122,7 @@
             <button class="chip on">All</button><button class="chip">Hindi</button><button class="chip">English</button><button class="chip">Telugu</button>
           </div>
           <div class="row-between" style="align-items:baseline">
-            <h2 class="h1 sg">Now showing in Indore</h2>
+            <h2 class="h1 sg">Now showing in Mumbai</h2>
             <a href="#home" style="font-size:13px;font-weight:500">See all</a>
           </div>
           <div class="posters" id="posters"></div>
@@ -214,9 +214,9 @@
     datesEl.querySelectorAll('.date').forEach(x => x.classList.toggle('on', x === b));
   });
   const theatres = [
-    { name: 'Shree Talkies', area: 'Vijay Nagar · 2.1 km', times: [['10:30 AM'],['1:45 PM'],['6:30 PM','fast'],['9:50 PM']] },
-    { name: 'Ratna Cinema', area: 'Rajwada · 4.6 km', times: [['12:15 PM'],['4:00 PM','fast'],['8:15 PM']] },
-    { name: 'Anand Picture Palace', area: 'Palasia · 3.3 km', times: [['11:00 AM'],['7:00 PM']] },
+    { name: 'Shree Talkies', area: 'Andheri West · 2.1 km', times: [['10:30 AM'],['1:45 PM'],['6:30 PM','fast'],['9:50 PM']] },
+    { name: 'Ratna Cinema', area: 'Dadar · 4.6 km', times: [['12:15 PM'],['4:00 PM','fast'],['8:15 PM']] },
+    { name: 'Anand Picture Palace', area: 'Borivali West · 3.3 km', times: [['11:00 AM'],['7:00 PM']] },
   ];
   document.getElementById('theatres').innerHTML = theatres.map(t => `
     <div class="theatre">
