@@ -1,0 +1,129 @@
+# Project Plan — Movie Ticket Booking Platform
+
+> Brand: **Book It** (navy blue / black theme). Live at `bookit.vinaycode.com` for now.
+> Goal: a real business. Start with movie bookings for small / single-screen theatres in
+> tier-2/3 cities; add events later.
+
+---
+
+## 1. Business model
+
+- There is **no public API** for Indian showtimes or seat availability. Theatres manage their own
+  screens, shows and prices in our **Partner Panel**, so our system is the source of truth for seats.
+- The **box-office counter** uses the same system (counter mode), so online and offline sales
+  share one seat inventory and a seat can never be sold twice.
+- Revenue: a convenience fee per ticket (covers the payment gateway's ~2%, plus margin).
+- Movie metadata: TMDB during development. Before going commercial, use an admin-entered catalogue
+  or a commercial TMDB agreement. Posters come from distributors and theatres.
+- Theatre discovery (to approach for sales): OpenStreetMap Overpass API (`amenity=cinema`).
+
+## 2. Roles
+
+| Role | Can do |
+|---|---|
+| Customer | Browse, book, pay, view and cancel tickets |
+| Partner (owner) | Manage their theatre(s): screens, seat layouts, shows, prices, staff, reports |
+| Partner (staff) | Counter sales, scan QR tickets at the gate |
+| Super admin | Approve theatres, manage movies and cities, platform settings |
+
+## 3. Architecture
+
+```
+Browser / future mobile app
+        │
+        ▼
+Cloudflare edge (CDN cache, DDoS protection, rate limiting)
+        │
+ ┌──────┴────────────────────┐
+ │ apps/web  (Next.js)        │  SSR/ISR pages for SEO, customer site, partner panel, admin
+ │  → Cloudflare Workers      │  (via OpenNext)
+ └──────┬────────────────────┘
+        │ fetch / WebSocket
+ ┌──────▼────────────────────┐
+ │ apps/api  (Hono)           │  REST API, auth, payments webhook
+ │  → Cloudflare Workers      │
+ │  ├─ ShowSeats Durable Obj. │  one per show: seat holds, live seat updates
+ │  └─ Hyperdrive ───────────►│  Neon PostgreSQL (Drizzle ORM)
+ └───────────────────────────┘
+ R2 (posters/images) · Resend (email) · Razorpay (payments)
+```
+
+### Why this scales to thousands of concurrent users
+1. **Browsing (~90% of traffic)** is cached at the edge, so the DB is barely touched.
+2. **Seat selection** goes to a per-show Durable Object. Different shows run fully in
+   parallel. Within one show, requests are processed one at a time, so no double booking is possible.
+3. **DB writes happen only on confirmed payment**, which is low volume. A DB unique constraint on
+   `(show_id, seat_id)` is a second guard.
+4. **Hyperdrive** pools Postgres connections.
+5. Payment webhooks are **idempotent** (event id stored, duplicates ignored).
+
+### Free-tier limits and the first costs
+| Service | Free | First upgrade |
+|---|---|---|
+| Cloudflare Workers | ~100k requests/day, 10 ms CPU/request | $5/mo Workers Paid |
+| Neon Postgres | 0.5 GB, auto-suspend when idle | ~$19/mo |
+| R2 | 10 GB, no egress fees | pay per GB |
+| Resend | ~3k emails/mo | $20/mo |
+| Razorpay | No setup fee | ~2% per transaction (passed on as convenience fee) |
+
+## 4. Booking flow
+
+1. Customer opens a show and receives the seat map (layout from DB + live status from the Durable Object).
+2. Selects seats, then `POST /shows/:id/hold`. The DO holds the seats for **8 minutes** and returns a `holdId`.
+3. API creates a `bookings` row (status `pending`) and a Razorpay order, and the client opens checkout.
+4. The Razorpay webhook `payment.captured` (or a client-side verify) triggers:
+   DB transaction: insert `booked_seats` (unique guard), booking → `confirmed`, generate ticket code.
+   DO `confirm(holdId)` marks the seats sold.
+5. Ticket email with QR. The theatre scans the QR at the gate and sets `checked_in_at`.
+6. If the hold expires, the DO alarm releases the seats and the booking goes to `expired`.
+
+## 5. Phases & tasks
+
+### Phase 0 — Foundation ✅ (in progress)
+- [x] Monorepo (npm workspaces): `apps/web`, `apps/api`, `packages/db`, `packages/shared`
+- [x] Docs: PLAN.md, CLAUDE.md, SETUP_ACCOUNTS.md
+- [x] DB schema (Drizzle)
+- [x] API skeleton (Hono) + ShowSeats Durable Object (hold / release / confirm / expiry)
+- [x] Next.js app + OpenNext Cloudflare config
+- [ ] Push to GitHub
+- [ ] Neon DB created, first migration applied
+- [ ] Seed script (cities, demo theatre, screens, TMDB movies, shows)
+
+### Phase 1 — Customer MVP
+- [ ] City selector (remembered in a cookie)
+- [ ] Home: Now Showing / Coming Soon (ISR cached)
+- [ ] Movie detail page + showtimes grouped by theatre & date
+- [ ] Seat map UI + live updates (WebSocket from DO)
+- [ ] Auth: Google sign-in + email OTP
+- [ ] Checkout with Razorpay **test mode**
+- [ ] Ticket page with QR + email via Resend
+- [ ] My bookings, cancellation rules
+
+### Phase 2 — Partner panel
+- [ ] Partner sign-up → admin approval
+- [ ] Theatre profile, screens, **seat-layout builder**
+- [ ] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type
+- [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
+- [ ] QR scanner check-in (works in a phone browser)
+- [ ] Reports: sales by show/day, settlement summary
+
+### Phase 3 — Go live
+- [ ] Razorpay KYC → live keys
+- [ ] Legal pages: Terms, Privacy, Refund & Cancellation, Contact
+- [ ] SEO: metadata, Open Graph, sitemap.xml, robots.txt, JSON-LD (Movie, Event)
+- [ ] Google Search Console verification + sitemap submission
+- [ ] Monitoring: Cloudflare analytics, error logging
+- [ ] Onboard the first 1–3 theatres
+
+### Phase 4 — Growth
+- [ ] PWA (installable) → Play Store via TWA ($25 one-time)
+- [ ] Offers / coupons, reviews & ratings
+- [ ] Settlements to theatres (Razorpay Route)
+- [ ] Events (concerts, standup, etc.)
+- [ ] SMS / WhatsApp notifications
+
+## 6. Conventions
+- Money is stored as **integer paise** (₹150.00 = `15000`). Never use floats.
+- Times are stored as UTC `timestamptz` and displayed in `Asia/Kolkata`.
+- IDs are UUIDs; public URLs use slugs.
+- Seat ids are `"<row><number>"`, e.g. `A1`, `K12`, unique within a screen layout.

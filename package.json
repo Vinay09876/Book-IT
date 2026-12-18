@@ -1,0 +1,22 @@
+{
+  "name": "bookit",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w web",
+    "dev:api": "npm run dev -w api",
+    "build:web": "npm run build -w web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run generate -w @bookit/db",
+    "db:migrate": "npm run migrate -w @bookit/db",
+    "db:studio": "npm run studio -w @bookit/db",
+    "deploy:api": "npm run deploy -w api",
+    "deploy:web": "npm run deploy -w web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

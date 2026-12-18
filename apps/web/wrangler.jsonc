@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bookit-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bookit-web" }],
+  "observability": { "enabled": true },
+  "vars": {
+    "NEXT_PUBLIC_API_URL": "https://api.bookit.vinaycode.com"
+  }
+
+  // Enabled when deploying to the subdomain:
+  // "routes": [{ "pattern": "bookit.vinaycode.com", "custom_domain": true }]
+}

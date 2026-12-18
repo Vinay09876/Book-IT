@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bookit-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // Production variables. Local overrides go in .dev.vars (gitignored).
+  "vars": {
+    "ENVIRONMENT": "production",
+    "WEB_ORIGINS": "https://bookit.vinaycode.com"
+  },
+
+  // One ShowSeats object per show. SQLite-backed classes are required on the free plan.
+  "durable_objects": {
+    "bindings": [{ "name": "SHOW_SEATS", "class_name": "ShowSeats" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShowSeats"] }]
+
+  // Enabled once Neon is set up (see SETUP_ACCOUNTS.md, step 2):
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-id>", "localConnectionString": "" }]
+
+  // Enabled when deploying to the subdomain:
+  // "routes": [{ "pattern": "api.bookit.vinaycode.com", "custom_domain": true }]
+}

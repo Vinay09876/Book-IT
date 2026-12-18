@@ -1,0 +1,40 @@
+# CLAUDE.md — instructions for AI assistants (Claude, Antigravity/Gemini, etc.)
+
+Read **PLAN.md** first: it holds the architecture, booking flow, and phase checklist.
+When you finish a task, tick it in PLAN.md so the next assistant knows where we are.
+
+## Project
+Movie ticket booking platform intended as a **real business** (not a demo). Hosted on Cloudflare at
+`bookit.vinaycode.com`. Must stay on free tiers until there's real traffic, and must handle
+thousands of concurrent users.
+
+## Monorepo layout (npm workspaces)
+| Path | What | Runs on |
+|---|---|---|
+| `apps/web` | Next.js (App Router, TS, Tailwind): customer site, partner panel, admin | Cloudflare Workers via `@opennextjs/cloudflare` |
+| `apps/api` | Hono REST API + `ShowSeats` Durable Object | Cloudflare Workers (wrangler) |
+| `packages/db` | Drizzle ORM schema, migrations, seed | Neon PostgreSQL (via Hyperdrive in prod) |
+| `packages/shared` | Zod schemas, types, constants shared by web + api | — |
+
+## Commands (run from repo root)
+```
+npm install              # install everything
+npm run dev:web          # Next.js on http://localhost:3000
+npm run dev:api          # API on http://localhost:8787
+npm run typecheck        # all workspaces
+npm run db:generate      # create SQL migration from schema changes
+npm run db:migrate       # apply migrations (needs DATABASE_URL in packages/db/.env)
+```
+
+## Rules
+- **Business logic and data access live in `apps/api`**, not in Next.js route handlers. The web app
+  calls the API, and the future mobile app will reuse the same API.
+- **Never sell a seat without a Durable Object hold**, and keep the DB unique constraint
+  `booked_seats(show_id, seat_id)`.
+- Money is integer **paise**. Times are UTC in the DB, displayed in `Asia/Kolkata`.
+- Validate every request body with Zod schemas from `packages/shared`.
+- Payment webhooks must be idempotent (`payment_events.event_id` unique).
+- Keep the Worker bundle small and CPU light (free plan: 10 ms CPU per request). No heavy libraries in `apps/api`.
+- Cache public GET endpoints (movies, shows list) with `Cache-Control` and Next.js ISR.
+- Never commit secrets. Use `.dev.vars` (api), `.env.local` (web) and `.env` (db). All are gitignored.
+- Use original branding. Do not copy BookMyShow/District names, logos, or designs.
