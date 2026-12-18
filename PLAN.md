@@ -85,9 +85,11 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] DB schema (Drizzle)
 - [x] API skeleton (Hono) + ShowSeats Durable Object (hold / release / confirm / expiry)
 - [x] Next.js app + OpenNext Cloudflare config
-- [ ] Push to GitHub
-- [ ] Neon DB created, first migration applied
-- [ ] Seed script (cities, demo theatre, screens, TMDB movies, shows)
+- [x] Push to GitHub
+- [x] First migration generated (`packages/db/migrations/0000_init.sql`), validated in Postgres
+- [ ] Neon DB created, migration applied  ← waiting on account (SETUP_ACCOUNTS.md step 2)
+- [x] Seed script `npm run db:seed` (cities, theatres, screens, TMDB or sample movies, 5 days of shows)
+- [ ] Seed run against Neon
 
 ### Phase 1 — Customer MVP
 - [ ] City selector (remembered in a cookie)

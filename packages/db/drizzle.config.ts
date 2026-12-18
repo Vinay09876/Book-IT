@@ -1,6 +1,9 @@
 import { defineConfig } from "drizzle-kit";
 
-process.loadEnvFile?.(".env");
+// .env is optional: `generate` needs no database, `migrate` and `studio` do.
+try {
+  process.loadEnvFile(".env");
+} catch {}
 
 export default defineConfig({
   dialect: "postgresql",

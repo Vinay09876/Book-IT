@@ -24,6 +24,7 @@ npm run dev:api          # API on http://localhost:8787
 npm run typecheck        # all workspaces
 npm run db:generate      # create SQL migration from schema changes
 npm run db:migrate       # apply migrations (needs DATABASE_URL in packages/db/.env)
+npm run db:seed          # demo data; `npm run db:seed -- --reset` wipes and reseeds (dev only)
 ```
 
 ## Rules

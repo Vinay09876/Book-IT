@@ -13,7 +13,8 @@
     "typecheck": "tsc -p .",
     "generate": "drizzle-kit generate",
     "migrate": "drizzle-kit migrate",
-    "studio": "drizzle-kit studio"
+    "studio": "drizzle-kit studio",
+    "seed": "tsx src/seed.ts"
   },
   "dependencies": {
     "@bookit/shared": "^0.0.0",
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }
 }

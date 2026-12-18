@@ -14,7 +14,8 @@
     "db:migrate": "npm run migrate -w @bookit/db",
     "db:studio": "npm run studio -w @bookit/db",
     "deploy:api": "npm run deploy -w api",
-    "deploy:web": "npm run deploy -w web"
+    "deploy:web": "npm run deploy -w web",
+    "db:seed": "npm run seed -w @bookit/db --"
   },
   "engines": {
     "node": ">=20"
