@@ -92,10 +92,11 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] TMDB rejected: commercial use costs $149/month
 
 ### Phase 1 — Customer MVP
-- [ ] City selector (remembered in a cookie)
-- [ ] Home: Now Showing / Coming Soon (ISR cached)
-- [ ] Movie detail page + showtimes grouped by theatre & date
-- [ ] Seat map UI + live updates (WebSocket from DO)
+- [x] City selector (city in the URL, remembered in localStorage)
+- [x] Home: Now Showing / Coming Soon (cached, partial prerender)
+- [x] Movie detail page + showtimes grouped by theatre & date
+- [x] Seat map UI + holds (refreshes every 5 s)
+- [ ] Live seat updates via WebSocket from the Durable Object (replaces polling)
 - [ ] Auth: Google sign-in + email OTP
 - [ ] Checkout with Razorpay **test mode**
 - [ ] Ticket page with QR + email via Resend

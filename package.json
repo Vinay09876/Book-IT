@@ -6,6 +6,7 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"npm run dev:web\"",
     "dev:web": "npm run dev -w web",
     "dev:api": "npm run dev -w api",
     "build:web": "npm run build -w web",
@@ -19,5 +20,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
   }
 }

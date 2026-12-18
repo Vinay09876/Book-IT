@@ -56,7 +56,7 @@ TMDB was dropped: commercial use costs $149/month. Movie details come from **Wik
    - User type **External**, app name, support email, developer email → Save.
    - Audience: add your own Gmail as a **test user** for now.
 3. **Clients → Create client** → Application type **Web application**:
-   - Authorized JavaScript origins: `http://localhost:3000`, `https://bookit.vinaycode.com`
+   - Authorized JavaScript origins: `http://localhost:3100`, `https://bookit.vinaycode.com`
    - Authorized redirect URIs: Claude will give you the exact URLs at that step.
 4. Copy the **Client ID** and **Client secret**.
 5. **Paste them here:** `apps/api/.dev.vars`:

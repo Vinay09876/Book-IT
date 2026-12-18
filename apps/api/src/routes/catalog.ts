@@ -187,12 +187,14 @@ export async function loadShow(db: AppEnv["Variables"]["db"], showId: string) {
       status: s.shows.status,
       movie: { slug: s.movies.slug, title: s.movies.title, certificate: s.movies.certificate, durationMin: s.movies.durationMin },
       theatre: { name: s.theatres.name, address: s.theatres.address, convenienceFeePaise: s.theatres.convenienceFeePaise },
+      city: { name: s.cities.name, slug: s.cities.slug },
       screen: { name: s.screens.name, layout: s.screens.layout },
     })
     .from(s.shows)
     .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
     .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
     .innerJoin(s.screens, eq(s.screens.id, s.shows.screenId))
+    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
     .where(eq(s.shows.id, showId))
     .limit(1);
   return row ?? null;

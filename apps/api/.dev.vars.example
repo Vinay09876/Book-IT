@@ -1,6 +1,6 @@
 # Copy to .dev.vars for local development (gitignored).
 ENVIRONMENT=development
-WEB_ORIGINS=http://localhost:3000
+WEB_ORIGINS=http://localhost:3100,http://127.0.0.1:3100
 
 # Local only. In production the API uses Hyperdrive instead (SETUP_ACCOUNTS.md step 7).
 # Same Neon string as packages/db/.env but WITHOUT "&channel_binding=require" (Workers cannot do channel binding).
