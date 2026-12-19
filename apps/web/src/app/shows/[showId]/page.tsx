@@ -67,6 +67,8 @@ async function ShowContent({ params }: { params: Props["params"] }) {
           showId={show.id}
           layout={show.screen.layout}
           prices={show.prices}
+          feePaise={show.theatre.convenienceFeePaise}
+          description={`${show.movie.title} · ${show.theatre.name}`}
           apiUrl={process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787"}
         />
       )}

@@ -16,3 +16,7 @@ GOOGLE_CLIENT_SECRET=
 
 # Email (SETUP_ACCOUNTS.md step 5). Optional in development: login codes are shown on screen instead.
 RESEND_API_KEY=
+
+# Razorpay test keys (SETUP_ACCOUNTS.md step 6). Without them the Pay button says payments aren't switched on.
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=

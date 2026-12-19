@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginHref } from "@/lib/session";
+import { loadRazorpay, openRazorpay, type RazorpaySuccess } from "@/lib/razorpay";
 import {
   MAX_SEATS_PER_BOOKING,
   SEAT_HOLD_MINUTES,
   formatPaise,
   layoutSeatTypes,
+  type CheckoutOrder,
   type HoldResult,
   type SeatLayout,
   type ShowPrices,
@@ -26,11 +28,16 @@ export function SeatPicker({
   showId,
   layout,
   prices,
+  feePaise,
+  description,
   apiUrl,
 }: {
   showId: string;
   layout: SeatLayout;
   prices: ShowPrices;
+  /** Convenience fee per ticket. */
+  feePaise: number;
+  description: string;
   apiUrl: string;
 }) {
   const [taken, setTaken] = useState<ShowSeatState["seats"]>({});
@@ -148,6 +155,76 @@ export function SeatPicker({
     void refresh();
   }
 
+  const [paying, setPaying] = useState(false);
+
+  async function pay() {
+    if (!hold) return;
+    setPaying(true);
+    setMessage(null);
+    const stop = (text?: string, tone: "error" | "info" = "error") => {
+      setPaying(false);
+      if (text) setMessage({ tone, text });
+    };
+    try {
+      const res = await fetch(`${apiUrl}/bookings`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ showId, holdId: hold.holdId }),
+      });
+      if (res.status === 401) {
+        router.push(loginHref(`/shows/${showId}`));
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as CheckoutOrder & { error?: string };
+      if (!res.ok) {
+        if (data.error === "hold_expired") {
+          clearHold();
+          return stop();
+        }
+        if (data.error === "payments_unavailable") return stop("Payments aren't switched on yet (Razorpay keys missing).");
+        return stop("Couldn't start the payment. Please try again.");
+      }
+
+      await loadRazorpay();
+      const rzp = openRazorpay({
+        key: data.keyId,
+        order_id: data.orderId,
+        amount: data.amountPaise,
+        currency: data.currency,
+        name: "Book It",
+        description,
+        prefill: { email: data.prefill.email, name: data.prefill.name ?? undefined },
+        theme: { color: "#5b8cff" },
+        // Close the payment window when the seat hold runs out.
+        timeout: Math.max(60, Math.floor((data.expiresAt - Date.now()) / 1000)),
+        handler: async (resp: RazorpaySuccess) => {
+          setMessage({ tone: "info", text: "Payment received. Confirming your seats…" });
+          try {
+            const v = await fetch(`${apiUrl}/bookings/${data.bookingId}/verify`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(resp),
+            });
+            // Whatever happened (confirmed, or refunded because the seats were lost), the booking page explains it.
+            if (v.ok || v.status === 409) router.push(`/bookings/${data.bookingId}`);
+            else stop("We couldn't confirm the payment yet. Check My bookings in a minute; if it doesn't appear, the amount is refunded.");
+          } catch {
+            router.push(`/bookings/${data.bookingId}`);
+          }
+        },
+        modal: { ondismiss: () => stop("Payment cancelled. Your seats are still held, so you can try again.", "info") },
+      });
+      rzp.on("payment.failed", (resp) =>
+        setMessage({ tone: "error", text: `Payment failed${resp.error.description ? `: ${resp.error.description}` : ""}. You can try again.` }),
+      );
+      rzp.open();
+    } catch {
+      stop("Network problem. Check your connection and try again.");
+    }
+  }
+
   // A category heading (Classic / Premium / Recliner) above the first row of each type.
   const rowType = (i: number) => layout.rows[i]?.cells.find((c) => c)?.type ?? "";
   const rows = layout.rows.map((row, i) => ({
@@ -168,8 +245,11 @@ export function SeatPicker({
       picked={picked}
       breakdown={breakdown}
       total={total}
+      feePaise={feePaise}
       hold={hold}
       busy={busy}
+      paying={paying}
+      onPay={pay}
       message={message}
       onContinue={holdSeats}
       onRelease={releaseHold}
@@ -266,8 +346,11 @@ function Summary({
   picked,
   breakdown,
   total,
+  feePaise,
   hold,
   busy,
+  paying,
+  onPay,
   message,
   onContinue,
   onRelease,
@@ -276,8 +359,11 @@ function Summary({
   picked: string[];
   breakdown: { key: string; label: string; seats: string[]; amount: number }[];
   total: number;
+  feePaise: number;
   hold: Hold | null;
   busy: boolean;
+  paying: boolean;
+  onPay: () => void;
   message: { tone: "error" | "info"; text: string } | null;
   onContinue: () => void;
   onRelease: () => void;
@@ -314,7 +400,15 @@ function Summary({
       )}
 
       {hold ? (
-        <HeldPanel hold={hold} total={total} onRelease={onRelease} onExpire={onExpire} />
+        <HeldPanel
+          hold={hold}
+          total={total}
+          fee={feePaise * hold.seatIds.length}
+          paying={paying}
+          onPay={onPay}
+          onRelease={onRelease}
+          onExpire={onExpire}
+        />
       ) : (
         <>
           <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-stretch">
@@ -337,7 +431,8 @@ function Summary({
             </button>
           </div>
           <span className="text-[11px] text-muted">
-            Seats are held for {SEAT_HOLD_MINUTES} minutes while you pay. Fees shown at checkout.
+            {feePaise > 0 ? `+ ${formatPaise(feePaise)} convenience fee per ticket. ` : ""}Seats are held for{" "}
+            {SEAT_HOLD_MINUTES} minutes while you pay.
           </span>
         </>
       )}
@@ -348,11 +443,17 @@ function Summary({
 function HeldPanel({
   hold,
   total,
+  fee,
+  paying,
+  onPay,
   onRelease,
   onExpire,
 }: {
   hold: Hold;
   total: number;
+  fee: number;
+  paying: boolean;
+  onPay: () => void;
   onRelease: () => void;
   onExpire: () => void;
 }) {
@@ -370,27 +471,35 @@ function HeldPanel({
   const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-sm text-fg2">
-            Held: {[...hold.seatIds].sort().join(", ")} · {formatPaise(total)}
-          </span>
-          <span className="font-display text-2xl font-bold text-white" aria-live="polite">
-            {mm}:{ss}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={onRelease}
-          className="min-h-12 rounded-xl border border-edge px-5 font-medium text-fg2 hover:border-accent"
-        >
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-fg2">Tickets ({[...hold.seatIds].sort().join(", ")})</dt>
+        <dd className="text-right text-fg">{formatPaise(total)}</dd>
+        {fee > 0 && (
+          <>
+            <dt className="text-fg2">Convenience fee</dt>
+            <dd className="text-right text-fg">{formatPaise(fee)}</dd>
+          </>
+        )}
+        <dt className="font-semibold text-white">To pay</dt>
+        <dd className="text-right font-display text-lg font-bold text-white">{formatPaise(total + fee)}</dd>
+      </dl>
+      <button
+        type="button"
+        onClick={onPay}
+        disabled={paying}
+        className="min-h-12 rounded-xl bg-accent px-7 font-semibold text-on-accent hover:bg-accent-soft disabled:cursor-wait disabled:opacity-60"
+      >
+        {paying ? "Opening payment…" : `Pay ${formatPaise(total + fee)}`}
+      </button>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="text-muted" aria-live="polite">
+          Seats held for <span className="font-semibold text-white tabular-nums">{mm}:{ss}</span>
+        </span>
+        <button type="button" onClick={onRelease} disabled={paying} className="min-h-11 text-accent-soft hover:underline disabled:opacity-50">
           Change seats
         </button>
       </div>
-      <span className="text-[11px] text-muted">
-        Your seats are reserved for you. Payment is the next step (coming in the next update).
-      </span>
     </div>
   );
 }

@@ -92,6 +92,13 @@ export class ShowSeats extends DurableObject<Env> {
     return { ok: true, holdId: hold.id, seatIds: hold.seatIds, expiresAt: hold.expiresAt };
   }
 
+  /** A user's active hold (for creating the booking and payment order). */
+  async getHold(holdId: string, userId: string): Promise<{ seatIds: string[]; expiresAt: number } | null> {
+    await this.purgeExpired();
+    const h = this.holds.get(holdId);
+    return h && h.userId === userId ? { seatIds: h.seatIds, expiresAt: h.expiresAt } : null;
+  }
+
   async release(holdId: string, userId: string): Promise<boolean> {
     const h = this.holds.get(holdId);
     if (!h || h.userId !== userId) return false;
@@ -109,6 +116,8 @@ export class ShowSeats extends DurableObject<Env> {
     holdId: string,
     seatIds: string[],
   ): Promise<{ ok: true } | { ok: false; conflict: string[] }> {
+    // Idempotent: the browser and the payment webhook may both confirm the same hold.
+    if (await this.ctx.storage.get(`confirmed:${holdId}`)) return { ok: true };
     const h = this.holds.get(holdId);
     const conflict = seatIds.filter((s) => {
       if (this.sold.has(s)) return true;
@@ -119,7 +128,7 @@ export class ShowSeats extends DurableObject<Env> {
 
     if (h) await this.removeHold(holdId);
     for (const s of seatIds) this.sold.add(s);
-    await this.ctx.storage.put("sold", [...this.sold]);
+    await this.ctx.storage.put({ sold: [...this.sold], [`confirmed:${holdId}`]: seatIds });
     return { ok: true };
   }
 

@@ -42,4 +42,6 @@ npm run db:seed          # demo data; `npm run db:seed -- --reset` wipes and res
 - Never commit secrets. Use `.dev.vars` (api), `.env.local` (web) and `.env` (db). All are gitignored.
 - Auth: `c.get("userId")` is set by `readSession` (signature check only). Re-check the session in the DB
   (`loadSessionUser`) before payments or account changes. Login codes show on screen only in development.
+- Payments: `confirmBooking` (apps/api/src/routes/bookings.ts) is the only path to a confirmed booking.
+  It must stay idempotent (browser verify + webhook can race) and refund if seats can't be given.
 - Use original branding. Do not copy BookMyShow/District names, logos, or designs.

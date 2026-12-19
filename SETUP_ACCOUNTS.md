@@ -99,17 +99,24 @@ email and photo, so no paid security review is needed.
 
 ---
 
-## 6. Razorpay (test mode) — Phase 1, checkout step
-1. Go to https://dashboard.razorpay.com/signup and sign up with email and phone.
-2. You'll land in **Test Mode** (toggle at the top). No KYC is needed for test mode.
-3. **Account & Settings → API Keys → Generate Test Key** → copy **Key ID** (`rzp_test_…`) and **Key Secret**.
-4. **Webhooks** (Account & Settings → Webhooks) → Claude will give you the URL and secret at that step.
-5. **Paste them here:** `apps/api/.dev.vars`:
+## 6. Razorpay (payments, test mode) — Phase 1, checkout step (free)
+1. Go to https://dashboard.razorpay.com/signup and sign up with email + phone (OTP on each).
+2. If it asks for business details / KYC ("Activate account"), **skip it for now**: only live payments need it.
+   Make sure the **Test Mode** switch at the top is on.
+3. **Account & Settings → API Keys → Generate Key** → copy the **Key Id** (`rzp_test_…`) and **Key Secret**
+   (the secret is shown once: download it).
+4. **Paste them** into `apps/api/.dev.vars` (the file WITHOUT `.example`; it never goes to GitHub):
    ```
    RAZORPAY_KEY_ID=rzp_test_...
    RAZORPAY_KEY_SECRET=...
-   RAZORPAY_WEBHOOK_SECRET=...
    ```
+5. Restart `npm run dev` / `npm run preview`. Pay with Razorpay's test methods, e.g. UPI ID `success@razorpay`
+   or a test card from https://razorpay.com/docs/payments/payments/test-card-details/ (any future expiry, any CVV).
+
+**Webhook (at the first deploy, not now):** Razorpay can't reach your computer, so locally the payment is confirmed
+from the browser. In production we add a webhook as a backup (it confirms even if the customer closes the tab):
+Account & Settings → Webhooks → Add → URL `https://api.bookit.vinaycode.com/payments/razorpay/webhook`,
+events `payment.captured` and `order.paid`, a random secret → `wrangler secret put RAZORPAY_WEBHOOK_SECRET`.
 
 ---
 

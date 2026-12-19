@@ -4,9 +4,11 @@ import { cache } from "hono/cache";
 import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
 import { withDb } from "./db";
 import { auth } from "./routes/auth";
+import { bookings } from "./routes/bookings";
+import { seatsFor } from "./seats";
 import { catalog, loadShow } from "./routes/catalog";
 import { readSession } from "./session";
-import type { AppEnv, Bindings } from "./types";
+import type { AppEnv } from "./types";
 
 export { ShowSeats } from "./show-seats";
 
@@ -33,7 +35,6 @@ app.get("/shows/:showId", catalogCache, withDb);
 app.route("/", catalog);
 
 // ---------- live seats (Durable Object) ----------
-const seatsFor = (env: Bindings, showId: string) => env.SHOW_SEATS.get(env.SHOW_SEATS.idFromName(showId));
 
 /** Live seat status for a show. Never cache: it changes every second during a rush. */
 app.get("/shows/:showId/seats", async (c) => {
@@ -70,6 +71,9 @@ app.delete("/shows/:showId/hold/:holdId", async (c) => {
   const ok = await seatsFor(c.env, c.req.param("showId")).release(c.req.param("holdId"), userId);
   return c.json({ ok }, ok ? 200 : 404);
 });
+
+// ---------- bookings & payments ----------
+app.route("/", bookings);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {

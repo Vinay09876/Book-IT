@@ -102,9 +102,11 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Brand mark + favicon, Apple icon, PWA manifest icons (`apps/web/brand/`)
 - [ ] Live seat updates via WebSocket from the Durable Object (replaces polling)
 - [x] Auth: email code login, signed session cookie (no DB call per request), Bearer token for the app later
-- [ ] Google sign-in: code done; needs Google Cloud keys (SETUP_ACCOUNTS.md step 4)
+- [x] Google sign-in (testing mode; publish before launch)
 - [ ] Per-IP rate limit on login codes (today: 5 per email per hour) before launch
-- [ ] Checkout with Razorpay **test mode**
+- [x] Checkout with Razorpay (order → Checkout popup → signature verify; webhook backup; auto-refund if seats lost)
+- [ ] Razorpay test keys in `.dev.vars`, then a real test payment in the browser
+- [ ] Expire stale pending bookings in bulk (today: shown as expired when read)
 - [ ] Ticket page with QR + email via Resend
 - [ ] My bookings, cancellation rules
 
