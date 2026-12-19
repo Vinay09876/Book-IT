@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "preview": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"wait-on -t 90000 http-get://127.0.0.1:8787/health && npm run build:web && npm run start -w web\"",
     "dev:web": "npm run dev -w web",
     "dev:api": "npm run dev -w api",
     "build:web": "npm run build -w web",
@@ -22,6 +23,7 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "concurrently": "^10.1.0"
+    "concurrently": "^10.1.0",
+    "wait-on": "^9.5.1"
   }
 }

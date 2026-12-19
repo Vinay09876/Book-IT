@@ -25,10 +25,19 @@ export function formatDuration(min: number) {
   return h ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`;
 }
 
-/** Stable dark tint per movie, used until a poster is uploaded. */
-export function posterTint(seed: string) {
-  const tints = ["#1B2E5E", "#2A1F4A", "#123B45", "#3A1E28", "#1E3A2F", "#3B2A14", "#202B52", "#2E1B3E"];
+/** Stable colour pair per movie (background + accent), used for designed placeholder posters. */
+export function posterPalette(seed: string) {
+  const palettes = [
+    { bg: "#13234A", accent: "#7FA6FF" },
+    { bg: "#2A1C47", accent: "#C4A1FF" },
+    { bg: "#0F3540", accent: "#5FD4C8" },
+    { bg: "#3B1A24", accent: "#FF8FA3" },
+    { bg: "#1D3326", accent: "#8FDB9B" },
+    { bg: "#3A2711", accent: "#F2B860" },
+    { bg: "#1B2547", accent: "#A9C3FF" },
+    { bg: "#33163A", accent: "#F59BE0" },
+  ];
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return tints[h % tints.length]!;
+  return palettes[h % palettes.length]!;
 }

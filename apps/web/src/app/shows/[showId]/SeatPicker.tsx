@@ -149,110 +149,193 @@ export function SeatPicker({
     heading: i === 0 || rowType(i) !== rowType(i - 1) ? rowType(i) : null,
   }));
 
+  // Per-category breakdown for the summary.
+  const breakdown = layout.seatTypes
+    .map((t) => {
+      const seats = picked.filter((id) => seatType.get(id) === t.key).sort();
+      return { key: t.key, label: t.label, seats, amount: seats.length * (prices[t.key] ?? 0) };
+    })
+    .filter((b) => b.seats.length);
+
+  const summary = (
+    <Summary
+      picked={picked}
+      breakdown={breakdown}
+      total={total}
+      hold={hold}
+      busy={busy}
+      message={message}
+      onContinue={holdSeats}
+      onRelease={releaseHold}
+      onExpire={clearHold}
+    />
+  );
+
   return (
-    <>
-      <div className="flex justify-center gap-5 px-4 py-3 text-xs text-fg2" aria-hidden="true">
-        <span className="flex items-center gap-1.5">
-          <i className="size-3.5 rounded border-[1.5px] border-accent" />
-          Available
-        </span>
-        <span className="flex items-center gap-1.5">
-          <i className="size-3.5 rounded bg-accent" />
-          Selected
-        </span>
-        <span className="flex items-center gap-1.5">
-          <i className="size-3.5 rounded bg-sold" />
-          Unavailable
-        </span>
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col lg:flex-row lg:items-start lg:gap-8 lg:px-6 lg:py-6">
+      <section aria-label="Seat map" className="flex min-w-0 flex-1 flex-col lg:rounded-2xl lg:border lg:border-line lg:bg-panel/40">
+        <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 px-4 pt-4 text-xs text-fg2" aria-hidden="true">
+          <Legend className="border-[1.5px] border-accent">Available</Legend>
+          <Legend className="bg-accent">Selected</Legend>
+          <Legend className="bg-sold">Unavailable</Legend>
+        </div>
+
+        <div className="overflow-x-auto px-3 pt-6 pb-8">
+          <div className="mx-auto flex w-max min-w-full flex-col items-center gap-1.5" aria-busy={!loaded}>
+            <svg viewBox="0 0 320 36" className="mb-4 w-72 sm:w-96" aria-hidden="true">
+              <path d="M10 30 Q160 0 310 30" fill="none" stroke="#5B8CFF" strokeWidth="4" strokeLinecap="round" />
+              <path d="M10 30 Q160 0 310 30" fill="none" stroke="#5B8CFF" strokeWidth="14" strokeLinecap="round" opacity="0.12" />
+              <text x="160" y="34" textAnchor="middle" fill="#9AA8C4" fontSize="9" letterSpacing="3">
+                SCREEN THIS WAY
+              </text>
+            </svg>
+
+            {rows.map(({ row, heading }) => (
+              <div key={row.label} className="flex flex-col items-start gap-1.5">
+                {heading && (
+                  <div className="flex items-center gap-2 pt-4 pb-1.5">
+                    <span className="text-[11px] font-semibold tracking-wider text-fg2 uppercase">
+                      {typeLabel.get(heading) ?? heading}
+                    </span>
+                    <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold text-accent-soft">
+                      {formatPaise(prices[heading] ?? 0)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <span className="w-4 text-center text-[10px] font-medium text-muted">{row.label}</span>
+                  <div className="flex gap-1 sm:gap-1.5">
+                    {row.cells.map((cell, i) => {
+                      if (!cell) return <span key={`gap-${i}`} className="w-4 sm:w-6" aria-hidden="true" />;
+                      const status = taken[cell.id];
+                      const isPicked = picked.includes(cell.id);
+                      const unavailable = !!status && !isPicked;
+                      const num = cell.id.slice(row.label.length);
+                      return (
+                        <button
+                          key={cell.id}
+                          type="button"
+                          onClick={() => toggle(cell.id)}
+                          disabled={unavailable || (!!hold && !isPicked)}
+                          aria-pressed={isPicked}
+                          aria-label={`Row ${row.label} seat ${num}, ${typeLabel.get(cell.type) ?? cell.type}${unavailable ? ", unavailable" : ""}`}
+                          className={`relative h-7 w-6 rounded-t-lg rounded-b-sm text-[9px] font-semibold transition-colors sm:h-8 sm:w-7 sm:text-[10px] ${
+                            unavailable
+                              ? "cursor-not-allowed bg-sold text-transparent"
+                              : isPicked
+                                ? "bg-accent text-on-accent shadow-[0_0_12px_rgba(91,140,255,0.45)]"
+                                : "border-[1.5px] border-accent/80 text-accent-soft hover:bg-accent/20"
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="w-4 text-center text-[10px] font-medium text-muted">{row.label}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Desktop: summary beside the map. Mobile: sticky bar at the bottom. */}
+      <aside className="sticky top-6 hidden w-80 shrink-0 rounded-2xl border border-line bg-panel p-5 lg:block">{summary}</aside>
+      <div className="sticky bottom-0 border-t border-line bg-panel px-4 pt-3 pb-5 lg:hidden">{summary}</div>
+    </div>
+  );
+}
+
+function Legend({ className, children }: { className: string; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <i className={`h-4 w-3.5 rounded-t-md rounded-b-sm ${className}`} />
+      {children}
+    </span>
+  );
+}
+
+function Summary({
+  picked,
+  breakdown,
+  total,
+  hold,
+  busy,
+  message,
+  onContinue,
+  onRelease,
+  onExpire,
+}: {
+  picked: string[];
+  breakdown: { key: string; label: string; seats: string[]; amount: number }[];
+  total: number;
+  hold: Hold | null;
+  busy: boolean;
+  message: { tone: "error" | "info"; text: string } | null;
+  onContinue: () => void;
+  onRelease: () => void;
+  onExpire: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="hidden font-display text-lg font-semibold text-white lg:block">Your seats</h2>
+
+      {/* Breakdown (desktop only; mobile keeps the bar compact) */}
+      <div className="hidden flex-col gap-2 lg:flex">
+        {breakdown.length === 0 ? (
+          <p className="text-sm text-muted">Tap seats on the map to select them. Up to {MAX_SEATS_PER_BOOKING} per booking.</p>
+        ) : (
+          breakdown.map((b) => (
+            <div key={b.key} className="flex items-start justify-between gap-3 text-sm">
+              <div className="flex flex-col">
+                <span className="text-fg">
+                  {b.label} × {b.seats.length}
+                </span>
+                <span className="text-xs text-muted">{b.seats.join(", ")}</span>
+              </div>
+              <span className="text-fg">{formatPaise(b.amount)}</span>
+            </div>
+          ))
+        )}
+        <div className="my-1 border-t border-line" />
       </div>
 
-      <main className="flex-1 overflow-x-auto px-3 pb-6">
-        <div className="mx-auto flex w-max min-w-full flex-col items-center gap-1.5" aria-busy={!loaded}>
-          <div className="mb-3 flex w-64 flex-col items-center gap-1">
-            <div className="h-1 w-full rounded bg-accent" />
-            <span className="text-[10px] tracking-[0.2em] text-muted">SCREEN THIS WAY</span>
-          </div>
+      {message && (
+        <p role="status" className={`text-sm ${message.tone === "error" ? "text-warn-fg" : "text-fg2"}`}>
+          {message.text}
+        </p>
+      )}
 
-          {rows.map(({ row, heading }) => (
-            <div key={row.label} className="flex flex-col items-start gap-1.5">
-              {heading && (
-                <div className="pt-3 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
-                  {typeLabel.get(heading) ?? heading} · {formatPaise(prices[heading] ?? 0)}
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <span className="w-4 text-center text-[10px] text-muted">{row.label}</span>
-                <div className="flex gap-1">
-                  {row.cells.map((cell, i) => {
-                    if (!cell) return <span key={`gap-${i}`} className="size-6 sm:size-7" aria-hidden="true" />;
-                    const status = taken[cell.id];
-                    const isPicked = picked.includes(cell.id);
-                    const unavailable = !!status && !isPicked;
-                    const num = cell.id.slice(row.label.length);
-                    return (
-                      <button
-                        key={cell.id}
-                        type="button"
-                        onClick={() => toggle(cell.id)}
-                        disabled={unavailable || (!!hold && !isPicked)}
-                        aria-pressed={isPicked}
-                        aria-label={`Row ${row.label} seat ${num}, ${typeLabel.get(cell.type) ?? cell.type}${unavailable ? ", unavailable" : ""}`}
-                        className={`size-6 rounded text-[9px] font-semibold sm:size-7 sm:text-[10px] ${
-                          unavailable
-                            ? "cursor-not-allowed bg-sold text-transparent"
-                            : isPicked
-                              ? "bg-accent text-on-accent"
-                              : "border-[1.5px] border-accent text-accent-soft hover:bg-accent/20"
-                        }`}
-                      >
-                        {num}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </main>
-
-      <footer className="sticky bottom-0 border-t border-line bg-panel">
-        <div className="mx-auto flex max-w-4xl flex-col gap-2 px-4 pt-3 pb-5">
-          {message && (
-            <p role="status" className={`text-sm ${message.tone === "error" ? "text-warn-fg" : "text-fg2"}`}>
-              {message.text}
-            </p>
-          )}
-          {hold ? (
-            <HeldPanel hold={hold} total={total} onRelease={releaseHold} onExpire={clearHold} />
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm text-muted">
-                    {picked.length
-                      ? `${picked.length} seat${picked.length > 1 ? "s" : ""} · ${[...picked].sort().join(", ")}`
-                      : "Tap seats to select"}
-                  </span>
-                  <span className="font-display text-2xl font-bold text-white">{formatPaise(total)}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={holdSeats}
-                  disabled={!picked.length || busy}
-                  className="min-h-12 rounded-xl bg-accent px-7 font-semibold text-on-accent disabled:cursor-not-allowed disabled:bg-edge disabled:text-muted"
-                >
-                  {busy ? "Holding…" : "Continue"}
-                </button>
-              </div>
-              <span className="text-[11px] text-muted">
-                Seats are held for {SEAT_HOLD_MINUTES} minutes while you pay. Fees shown at checkout.
+      {hold ? (
+        <HeldPanel hold={hold} total={total} onRelease={onRelease} onExpire={onExpire} />
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-stretch">
+            <div className="flex min-w-0 flex-col lg:flex-row lg:items-baseline lg:justify-between">
+              <span className="truncate text-sm text-muted lg:text-fg2">
+                <span className="lg:hidden">
+                  {picked.length ? `${picked.length} seat${picked.length > 1 ? "s" : ""} · ${[...picked].sort().join(", ")}` : "Tap seats to select"}
+                </span>
+                <span className="hidden lg:inline">Total</span>
               </span>
-            </>
-          )}
-        </div>
-      </footer>
-    </>
+              <span className="font-display text-2xl font-bold text-white">{formatPaise(total)}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onContinue}
+              disabled={!picked.length || busy}
+              className="min-h-12 rounded-xl bg-accent px-7 font-semibold text-on-accent hover:bg-accent-soft disabled:cursor-not-allowed disabled:bg-edge disabled:text-muted lg:w-full"
+            >
+              {busy ? "Holding…" : "Continue"}
+            </button>
+          </div>
+          <span className="text-[11px] text-muted">
+            Seats are held for {SEAT_HOLD_MINUTES} minutes while you pay. Fees shown at checkout.
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 

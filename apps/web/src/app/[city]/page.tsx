@@ -1,12 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { AppHeader } from "@/components/AppHeader";
-import { RememberCity } from "@/components/CityMemory";
+import { MovieBrowser, MovieGridSkeleton } from "@/components/MovieBrowser";
 import { Poster } from "@/components/Poster";
 import { getCity, getMovies, type MovieCard } from "@/lib/api";
-import { dateParts } from "@/lib/format";
+import { formatDuration, posterPalette } from "@/lib/format";
 
 export async function generateMetadata(props: PageProps<"/[city]">): Promise<Metadata> {
   const city = await getCity((await props.params).city);
@@ -25,79 +23,97 @@ export default function CityHome(props: PageProps<"/[city]">) {
 
 async function CityHomeContent({ params }: { params: PageProps<"/[city]">["params"] }) {
   const { city: slug } = await params;
-  const city = await getCity(slug);
-  if (!city) notFound();
-  const { nowShowing, comingSoon } = await getMovies(city.slug);
+  const [city, { nowShowing }] = await Promise.all([getCity(slug), getMovies(slug)]);
+  if (!city) return null; // the layout shows "not found"
+  const [spotlight] = nowShowing;
 
   return (
-    <>
-      <AppHeader city={city} />
-      <RememberCity slug={city.slug} />
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-6 sm:px-6">
-        <section className="flex flex-col gap-4" aria-labelledby="now-showing">
-          <h1 id="now-showing" className="font-display text-xl font-semibold text-white sm:text-2xl">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8">
+      {spotlight && <Spotlight movie={spotlight} citySlug={city.slug} />}
+
+      <section className="flex flex-col gap-4" aria-labelledby="now-showing">
+        <div className="flex items-baseline justify-between gap-4">
+          <h1 id="now-showing" className="font-display text-2xl font-semibold text-white">
             Now showing in {city.name}
           </h1>
-          {nowShowing.length === 0 ? (
-            <p className="rounded-xl border border-edge bg-panel p-4 text-fg2">
-              No shows scheduled in {city.name} yet. Check back soon.
-            </p>
-          ) : (
-            <MovieGrid movies={nowShowing} citySlug={city.slug} />
-          )}
-        </section>
-
-        {comingSoon.length > 0 && (
-          <section className="flex flex-col gap-4" aria-labelledby="coming-soon">
-            <h2 id="coming-soon" className="font-display text-xl font-semibold text-white">
-              Coming soon
-            </h2>
-            <MovieGrid movies={comingSoon} citySlug={city.slug} comingSoon />
-          </section>
+          <span className="text-sm text-muted">{nowShowing.length} movies</span>
+        </div>
+        {nowShowing.length === 0 ? (
+          <p className="rounded-xl border border-edge bg-panel p-5 text-fg2">
+            No shows scheduled in {city.name} yet.{" "}
+            <Link href={`/${city.slug}/coming-soon`} className="text-accent-soft">
+              See what’s coming soon
+            </Link>
+            .
+          </p>
+        ) : (
+          <MovieBrowser movies={nowShowing} citySlug={city.slug} />
         )}
-      </main>
-    </>
+      </section>
+    </main>
   );
 }
 
-function MovieGrid({ movies, citySlug, comingSoon = false }: { movies: MovieCard[]; citySlug: string; comingSoon?: boolean }) {
+/** Big banner for the newest release. */
+function Spotlight({ movie, citySlug }: { movie: MovieCard; citySlug: string }) {
+  const p = posterPalette(movie.slug);
+  const href = `/${citySlug}/movies/${movie.slug}`;
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-      {movies.map((m) => {
-        const release = m.releaseDate ? dateParts(m.releaseDate) : null;
-        return (
-          <li key={m.id}>
-            <Link href={`/${citySlug}/movies/${m.slug}`} className="group flex flex-col gap-2">
-              <Poster
-                title={m.title}
-                slug={m.slug}
-                posterUrl={m.posterUrl}
-                certificate={m.certificate}
-                className="transition-transform group-hover:-translate-y-0.5"
-              />
-              <span className="text-sm font-semibold text-white">{m.title}</span>
-              <span className="text-xs text-muted">
-                {comingSoon && release
-                  ? `Releases ${release.day} ${release.month}`
-                  : [m.languages[0], m.genres[0]].filter(Boolean).join(" · ")}
-              </span>
+    <section
+      aria-label="Spotlight"
+      className="relative overflow-hidden rounded-2xl border border-white/5"
+      style={{ background: p.bg }}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute -top-24 -right-16 aspect-square w-[28rem] rounded-full"
+        style={{ background: p.accent, opacity: 0.12 }}
+      />
+      <span
+        aria-hidden="true"
+        className="absolute -bottom-32 left-1/3 aspect-square w-72 rounded-full"
+        style={{ background: p.accent, opacity: 0.08 }}
+      />
+      <div className="relative flex items-center gap-6 p-5 sm:gap-10 sm:p-10">
+        <Poster
+          title={movie.title}
+          slug={movie.slug}
+          posterUrl={movie.posterUrl}
+          certificate={movie.certificate}
+          size="lg"
+          className="hidden w-44 shrink-0 shadow-2xl shadow-black/50 sm:block"
+        />
+        <div className="flex min-w-0 flex-col gap-3">
+          <span className="text-xs font-semibold tracking-[0.2em] uppercase" style={{ color: p.accent }}>
+            New this week
+          </span>
+          <h2 className="font-display text-3xl leading-tight font-bold text-white sm:text-5xl">{movie.title}</h2>
+          <p className="text-sm text-fg2">
+            {[movie.certificate, formatDuration(movie.durationMin), movie.languages.join(", "), movie.genres.slice(0, 2).join(", ")]
+              .filter(Boolean)
+              .join("  ·  ")}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-3">
+            <Link
+              href={href}
+              className="flex min-h-12 items-center rounded-xl bg-accent px-6 font-semibold text-on-accent hover:bg-accent-soft"
+            >
+              Book tickets
             </Link>
-          </li>
-        );
-      })}
-    </ul>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
 function HomeSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6" aria-busy="true" aria-label="Loading movies">
-      <div className="mb-6 h-16" />
-      <div className="mb-4 h-7 w-56 rounded bg-panel" />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-panel" />
-        ))}
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-6 sm:px-6 sm:py-8" aria-busy="true">
+      <div className="h-56 animate-pulse rounded-2xl bg-panel sm:h-80" />
+      <div className="flex flex-col gap-4">
+        <div className="h-8 w-64 animate-pulse rounded bg-panel" />
+        <MovieGridSkeleton />
       </div>
     </div>
   );

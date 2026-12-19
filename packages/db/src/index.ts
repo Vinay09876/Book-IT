@@ -10,7 +10,8 @@ export * as schema from "./schema";
  */
 export function createDb(connectionString: string) {
   const client = postgres(connectionString, {
-    max: 5,
+    // One connection per request; concurrent queries are pipelined over it (no extra handshakes).
+    max: 1,
     // Hyperdrive / pgbouncer-style poolers don't support prepared statements across connections.
     prepare: false,
     fetch_types: false,

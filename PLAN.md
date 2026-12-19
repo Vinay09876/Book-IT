@@ -93,7 +93,8 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 
 ### Phase 1 — Customer MVP
 - [x] City selector (city in the URL, remembered in localStorage)
-- [x] Home: Now Showing / Coming Soon (cached, partial prerender)
+- [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
+- [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date
 - [x] Seat map UI + holds (refreshes every 5 s)
 - [ ] Live seat updates via WebSocket from the Durable Object (replaces polling)

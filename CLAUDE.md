@@ -20,6 +20,8 @@ thousands of concurrent users.
 ```
 npm install              # install everything
 npm run dev:web          # Next.js on http://localhost:3100
+npm run dev              # API + web together (dev mode: slower, compiles on demand)
+npm run preview          # production build on :3100, to judge real speed
 npm run dev:api          # API on http://localhost:8787
 npm run typecheck        # all workspaces
 npm run db:generate      # create SQL migration from schema changes

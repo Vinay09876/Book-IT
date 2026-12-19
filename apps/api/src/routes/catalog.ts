@@ -54,7 +54,7 @@ catalog.get("/movies", async (c) => {
   if (!city) return c.json({ error: "city_required" }, 400);
   const db = c.get("db");
 
-  const nowShowing = await db
+  const nowShowingQuery = db
     .selectDistinctOn([s.movies.id], movieCard)
     .from(s.shows)
     .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
@@ -69,14 +69,17 @@ catalog.get("/movies", async (c) => {
       ),
     )
     .orderBy(s.movies.id);
-  nowShowing.sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""));
 
-  const comingSoon = await db
+  const comingSoonQuery = db
     .select(movieCard)
     .from(s.movies)
     .where(eq(s.movies.status, "coming_soon"))
     .orderBy(asc(s.movies.releaseDate))
     .limit(20);
+
+  // Both queries go out together over the one connection.
+  const [nowShowing, comingSoon] = await Promise.all([nowShowingQuery, comingSoonQuery]);
+  nowShowing.sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""));
 
   c.header("Cache-Control", cache(60));
   return c.json({ nowShowing, comingSoon });
@@ -108,7 +111,7 @@ catalog.get("/movies/:slug/showtimes", async (c) => {
     gt(s.shows.startsAt, new Date()),
   );
 
-  const dateRows = await db
+  const datesQuery = db
     .selectDistinct({ date: istDateSql })
     .from(s.shows)
     .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
@@ -117,32 +120,44 @@ catalog.get("/movies/:slug/showtimes", async (c) => {
     .where(base)
     .orderBy(istDateSql)
     .limit(7);
-  const dates = dateRows.map((r) => r.date);
 
-  const date = c.req.query("date") ?? dates[0];
-  const range = date ? istDayRange(date) : null;
-  if (date && !range) return c.json({ error: "invalid_date" }, 400);
+  const requested = c.req.query("date");
+  if (requested && !istDayRange(requested)) return c.json({ error: "invalid_date" }, 400);
 
-  const rows = range
-    ? await db
-        .select({
-          showId: s.shows.id,
-          startsAt: s.shows.startsAt,
-          language: s.shows.language,
-          format: s.shows.format,
-          prices: s.shows.prices,
-          theatreId: s.theatres.id,
-          theatreName: s.theatres.name,
-          theatreSlug: s.theatres.slug,
-          theatreAddress: s.theatres.address,
-        })
-        .from(s.shows)
-        .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
-        .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
-        .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
-        .where(and(base, gte(s.shows.startsAt, range[0]), lt(s.shows.startsAt, range[1])))
-        .orderBy(asc(s.theatres.name), asc(s.shows.startsAt))
-    : [];
+  const showsOn = (range: [Date, Date]) =>
+    db
+      .select({
+        showId: s.shows.id,
+        startsAt: s.shows.startsAt,
+        language: s.shows.language,
+        format: s.shows.format,
+        prices: s.shows.prices,
+        theatreId: s.theatres.id,
+        theatreName: s.theatres.name,
+        theatreSlug: s.theatres.slug,
+        theatreAddress: s.theatres.address,
+      })
+      .from(s.shows)
+      .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+      .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+      .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
+      .where(and(base, gte(s.shows.startsAt, range[0]), lt(s.shows.startsAt, range[1])))
+      .orderBy(asc(s.theatres.name), asc(s.shows.startsAt));
+
+  // With a date in the URL both queries run together; otherwise the first date is needed first.
+  let dates: string[];
+  let date: string | undefined;
+  let rows: Awaited<ReturnType<typeof showsOn>>;
+  if (requested) {
+    const [d, r] = await Promise.all([datesQuery, showsOn(istDayRange(requested)!)]);
+    dates = d.map((x) => x.date);
+    date = requested;
+    rows = r;
+  } else {
+    dates = (await datesQuery).map((x) => x.date);
+    date = dates[0];
+    rows = date ? await showsOn(istDayRange(date)!) : [];
+  }
 
   const theatres = new Map<
     string,

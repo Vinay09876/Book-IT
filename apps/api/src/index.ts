@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { cache } from "hono/cache";
 import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
 import { withDb } from "./db";
 import { catalog, loadShow } from "./routes/catalog";
@@ -27,10 +28,11 @@ app.use("*", async (c, next) => {
 app.get("/health", (c) => c.json({ ok: true, env: c.env.ENVIRONMENT }));
 
 // ---------- catalogue (DB-backed, cacheable) ----------
-app.use("/cities", withDb);
-app.use("/movies", withDb);
-app.use("/movies/*", withDb);
-app.get("/shows/:showId", withDb);
+// The cache runs BEFORE withDb: a cached response never opens a database connection.
+// It stores responses per their Cache-Control header (Cloudflare Cache API; per data centre).
+const catalogCache = cache({ cacheName: "bookit-catalog", wait: false, onCacheNotAvailable: false });
+for (const path of ["/cities", "/movies", "/movies/*"]) app.use(path, catalogCache, withDb);
+app.get("/shows/:showId", catalogCache, withDb);
 app.route("/", catalog);
 
 // ---------- live seats (Durable Object) ----------

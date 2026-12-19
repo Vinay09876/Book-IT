@@ -2,11 +2,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { AppHeader } from "@/components/AppHeader";
+import { formatPaise } from "@bookit/shared";
 import { Poster } from "@/components/Poster";
 import { getCity, getMovie, getShowtimes, type Movie } from "@/lib/api";
-import { dateParts, formatDuration, formatTime } from "@/lib/format";
-import { formatPaise } from "@bookit/shared";
+import { dateParts, formatDuration, formatTime, posterPalette } from "@/lib/format";
 
 type Props = PageProps<"/[city]/movies/[slug]">;
 
@@ -22,7 +21,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default function MoviePage(props: Props) {
   return (
-    <Suspense fallback={<div className="h-dvh" aria-busy="true" />}>
+    <Suspense fallback={<MovieSkeleton />}>
       <MovieContent params={props.params} searchParams={props.searchParams} />
     </Suspense>
   );
@@ -34,147 +33,196 @@ async function MovieContent({ params, searchParams }: Pick<Props, "params" | "se
   if (!city || !movie) notFound();
 
   return (
-    <>
-      <AppHeader city={city} />
-      <main className="flex w-full flex-col">
-        <MovieHero movie={movie} />
-        <Suspense fallback={<div className="mx-auto h-60 w-full max-w-6xl" aria-busy="true" />}>
-          <ShowtimesSection slug={movie.slug} citySlug={city.slug} cityName={city.name} searchParams={searchParams} />
-        </Suspense>
-      </main>
-    </>
+    <main className="flex w-full flex-col">
+      <MovieHero movie={movie} />
+      <Suspense fallback={<ShowtimesSkeleton />}>
+        <ShowtimesSection movie={movie} citySlug={city.slug} cityName={city.name} searchParams={searchParams} />
+      </Suspense>
+    </main>
   );
 }
 
 function MovieHero({ movie }: { movie: Movie }) {
-  const meta = [
-    movie.durationMin ? formatDuration(movie.durationMin) : null,
-    movie.genres.slice(0, 3).join(", ") || null,
-    movie.languages.join(", "),
-  ].filter(Boolean);
+  const p = posterPalette(movie.slug);
+  const release = movie.releaseDate ? dateParts(movie.releaseDate) : null;
 
   return (
-    <section className="border-b border-line bg-panel">
-      <div className="mx-auto flex max-w-6xl gap-5 px-4 py-6 sm:gap-8 sm:px-6 sm:py-8">
+    <section className="relative overflow-hidden border-b border-line" style={{ background: p.bg }}>
+      <span
+        aria-hidden="true"
+        className="absolute -top-40 -right-24 aspect-square w-[36rem] rounded-full"
+        style={{ background: p.accent, opacity: 0.1 }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-ink/80 to-transparent" aria-hidden="true" />
+      <div className="relative mx-auto flex max-w-6xl gap-5 px-4 py-6 sm:gap-10 sm:px-6 sm:py-10">
         <Poster
           title={movie.title}
           slug={movie.slug}
           posterUrl={movie.posterUrl}
-          showTitle={false}
-          className="w-28 shrink-0 sm:w-48"
+          certificate={movie.certificate}
+          className="w-28 shrink-0 shadow-2xl shadow-black/50 sm:w-56"
+          size="lg"
         />
-        <div className="flex min-w-0 flex-col gap-3">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-4xl">{movie.title}</h1>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-            {movie.certificate && (
-              <span className="rounded-md border border-edge px-1.5 py-0.5 text-xs font-semibold text-fg2">
-                {movie.certificate}
-              </span>
+        <div className="flex min-w-0 flex-col gap-4">
+          <h1 className="font-display text-2xl leading-tight font-bold tracking-tight text-white sm:text-5xl">{movie.title}</h1>
+
+          <div className="flex flex-wrap gap-2">
+            {movie.certificate && <Chip strong>{movie.certificate}</Chip>}
+            <Chip>{formatDuration(movie.durationMin)}</Chip>
+            {release && (
+              <Chip>
+                {movie.status === "coming_soon" ? "Releases" : "Released"} {release.day} {release.month}
+              </Chip>
             )}
-            {meta.map((m, i) => (
-              <span key={i} className="flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true">·</span>}
-                {m}
-              </span>
-            ))}
           </div>
-          {movie.releaseDate && (
-            <p className="text-sm text-muted">
-              Release: {(() => {
-                const d = dateParts(movie.releaseDate);
-                return `${d.day} ${d.month}`;
-              })()}
-            </p>
-          )}
-          {movie.synopsis && <p className="max-w-2xl text-sm leading-relaxed text-fg2">{movie.synopsis}</p>}
-          {movie.cast.length > 0 && (
-            <p className="max-w-2xl text-sm text-muted">
-              <span className="text-fg2">Cast:</span> {movie.cast.slice(0, 6).map((c) => c.name).join(", ")}
-            </p>
-          )}
-          {movie.trailerUrl && (
-            <a href={movie.trailerUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-accent-soft">
-              Watch trailer ↗
+
+          <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-muted">Languages</dt>
+            <dd className="text-fg">{movie.languages.join(", ")}</dd>
+            {movie.genres.length > 0 && (
+              <>
+                <dt className="text-muted">Genre</dt>
+                <dd className="text-fg">{movie.genres.join(", ")}</dd>
+              </>
+            )}
+            {movie.cast.length > 0 && (
+              <>
+                <dt className="text-muted">Cast</dt>
+                <dd className="text-fg">{movie.cast.slice(0, 5).map((c) => c.name).join(", ")}</dd>
+              </>
+            )}
+          </dl>
+
+          {movie.synopsis && <p className="hidden max-w-2xl text-sm leading-relaxed text-fg2 sm:block">{movie.synopsis}</p>}
+
+          <div className="mt-1 flex flex-wrap gap-3">
+            <a
+              href="#showtimes"
+              className="flex min-h-12 items-center rounded-xl bg-accent px-6 font-semibold text-on-accent hover:bg-accent-soft"
+            >
+              Book tickets
             </a>
-          )}
+            {movie.trailerUrl && (
+              <a
+                href={movie.trailerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-12 items-center gap-2 rounded-xl border border-white/20 px-5 font-medium text-white hover:border-white/40"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                Trailer
+              </a>
+            )}
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
+function Chip({ children, strong = false }: { children: React.ReactNode; strong?: boolean }) {
+  return (
+    <span
+      className={`rounded-full border px-3 py-1 text-xs ${
+        strong ? "border-white/30 font-semibold text-white" : "border-white/15 text-fg2"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
 async function ShowtimesSection({
-  slug,
+  movie,
   citySlug,
   cityName,
   searchParams,
 }: {
-  slug: string;
+  movie: Movie;
   citySlug: string;
   cityName: string;
   searchParams: Props["searchParams"];
 }) {
   const sp = await searchParams;
   const requested = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : undefined;
-  const data = await getShowtimes(slug, citySlug, requested);
+  const data = await getShowtimes(movie.slug, citySlug, requested);
 
   if (!data || data.dates.length === 0) {
     return (
-      <section className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-        <p className="rounded-xl border border-edge bg-panel p-4 text-fg2">
-          No shows for this movie in {cityName} yet. Bookings open as soon as theatres add shows.
-        </p>
+      <section id="showtimes" className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-8 sm:px-6">
+        <div className="rounded-2xl border border-edge bg-panel p-6">
+          <h2 className="font-display text-lg font-semibold text-white">
+            {movie.status === "coming_soon" ? "Bookings open soon" : `No shows in ${cityName} right now`}
+          </h2>
+          <p className="mt-1 text-sm text-fg2">
+            {movie.status === "coming_soon"
+              ? `Tickets go on sale as soon as theatres in ${cityName} add shows.`
+              : "Check back later, or pick another movie."}
+          </p>
+        </div>
       </section>
     );
   }
 
   const selected = data.date ?? data.dates[0]!;
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col px-4 sm:px-6" aria-labelledby="showtimes">
-      <h2 id="showtimes" className="sr-only">
-        Showtimes
+    <section id="showtimes" className="mx-auto flex w-full max-w-6xl scroll-mt-20 flex-col gap-4 px-4 py-6 sm:px-6" aria-labelledby="showtimes-title">
+      <h2 id="showtimes-title" className="font-display text-xl font-semibold text-white">
+        Showtimes in {cityName}
       </h2>
-      <nav aria-label="Choose date" className="flex gap-2 overflow-x-auto border-b border-line py-4">
+
+      <nav aria-label="Choose date" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         {data.dates.map((d) => {
           const p = dateParts(d);
           const on = d === selected;
           return (
             <Link
               key={d}
-              href={`/${citySlug}/movies/${slug}?date=${d}`}
+              href={`/${citySlug}/movies/${movie.slug}?date=${d}#showtimes`}
               scroll={false}
               aria-current={on ? "date" : undefined}
-              className={`flex min-h-16 w-14 shrink-0 flex-col items-center justify-center rounded-xl border ${
-                on ? "border-accent bg-accent text-on-accent" : "border-edge text-fg2 hover:border-accent"
+              className={`flex min-h-[4.5rem] w-16 shrink-0 flex-col items-center justify-center rounded-xl border transition-colors ${
+                on ? "border-accent bg-accent text-on-accent" : "border-edge bg-panel text-fg2 hover:border-accent"
               }`}
             >
-              <span className="text-[11px] font-medium">{p.dow}</span>
-              <span className="text-lg font-bold">{p.day}</span>
+              <span className="text-[11px] font-medium uppercase">{p.dow}</span>
+              <span className="text-xl leading-tight font-bold">{p.day}</span>
+              <span className="text-[10px]">{p.month}</span>
             </Link>
           );
         })}
       </nav>
 
       {data.theatres.length === 0 ? (
-        <p className="py-6 text-fg2">No shows on this date. Pick another date above.</p>
+        <p className="rounded-xl border border-edge bg-panel p-5 text-fg2">No shows on this date. Pick another date above.</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-3">
           {data.theatres.map((t) => (
-            <li key={t.id} className="flex flex-col gap-3 border-b border-line py-5 md:flex-row md:items-start md:gap-8">
-              <div className="flex flex-col gap-0.5 md:w-64 md:shrink-0">
-                <span className="font-semibold text-white">{t.name}</span>
-                <span className="text-xs text-muted">{t.address}</span>
+            <li key={t.id} className="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-5 md:flex-row md:items-start md:gap-8">
+              <div className="flex items-start gap-3 md:w-72 md:shrink-0">
+                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-raised text-accent-soft" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="3" y="5" width="18" height="12" rx="2" />
+                    <path d="M8 21h8M12 17v4" />
+                  </svg>
+                </span>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-semibold text-white">{t.name}</span>
+                  <span className="text-xs text-muted">{t.address}</span>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {t.shows.map((s) => (
                   <Link
                     key={s.id}
                     href={`/shows/${s.id}`}
-                    className="flex min-h-11 min-w-24 flex-col items-center justify-center rounded-lg border border-[#3B5BA8] px-3 py-1 text-white hover:border-accent hover:bg-raised"
+                    className="flex min-h-12 min-w-28 flex-col items-center justify-center rounded-xl border border-[#3B5BA8] px-3 py-1.5 text-white transition-colors hover:border-accent hover:bg-raised"
                   >
                     <span className="text-sm font-semibold">{formatTime(s.startsAt)}</span>
                     <span className="text-[10px] text-muted">
-                      {s.format} · from {formatPaise(s.minPricePaise)}
+                      {s.language} {s.format} · from {formatPaise(s.minPricePaise)}
                     </span>
                   </Link>
                 ))}
@@ -184,5 +232,39 @@ async function ShowtimesSection({
         </ul>
       )}
     </section>
+  );
+}
+
+function ShowtimesSkeleton() {
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 sm:px-6" aria-busy="true">
+      <div className="h-7 w-52 animate-pulse rounded bg-panel" />
+      <div className="flex gap-2">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="h-[4.5rem] w-16 animate-pulse rounded-xl bg-panel" />
+        ))}
+      </div>
+      {Array.from({ length: 3 }, (_, i) => (
+        <div key={i} className="h-28 animate-pulse rounded-2xl bg-panel" />
+      ))}
+    </div>
+  );
+}
+
+function MovieSkeleton() {
+  return (
+    <main className="flex w-full flex-col" aria-busy="true">
+      <div className="border-b border-line bg-panel">
+        <div className="mx-auto flex max-w-6xl gap-5 px-4 py-6 sm:gap-10 sm:px-6 sm:py-10">
+          <div className="aspect-[2/3] w-28 shrink-0 animate-pulse rounded-xl bg-raised sm:w-56" />
+          <div className="flex flex-1 flex-col gap-4">
+            <div className="h-10 w-3/4 animate-pulse rounded bg-raised" />
+            <div className="h-6 w-1/2 animate-pulse rounded bg-raised" />
+            <div className="h-20 w-full max-w-xl animate-pulse rounded bg-raised" />
+          </div>
+        </div>
+      </div>
+      <ShowtimesSkeleton />
+    </main>
   );
 }

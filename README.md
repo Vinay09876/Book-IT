@@ -13,6 +13,8 @@ cp apps/api/.dev.vars.example apps/api/.dev.vars
 cp apps/web/.env.example apps/web/.env.local
 npm run dev:api     # http://localhost:8787
 npm run dev:web     # http://localhost:3100
+npm run dev         # both together (slower: compiles pages on demand)
+npm run preview     # production build, real speed: http://localhost:3100
 ```
 
 ## Structure
