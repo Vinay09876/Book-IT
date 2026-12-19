@@ -107,8 +107,10 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Checkout with Razorpay (order → Checkout popup → signature verify; webhook backup; auto-refund if seats lost)
 - [ ] Razorpay test keys in `.dev.vars`, then a real test payment in the browser
 - [ ] Expire stale pending bookings in bulk (today: shown as expired when read)
-- [ ] Ticket page with QR + email via Resend
-- [ ] My bookings, cancellation rules
+- [x] Ticket page with QR code (BOOKIT:<code>) + booking code
+- [ ] Ticket email via Resend (needs Resend account + DNS records)
+- [x] My bookings (upcoming / past & refunded)
+- [ ] Cancellation rules (decide policy with theatres first)
 
 ### Phase 2 — Partner panel
 - [ ] Partner sign-up → admin approval

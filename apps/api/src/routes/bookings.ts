@@ -11,13 +11,14 @@
  * If either fails after payment, the payment is refunded automatically.
  */
 import { Hono, type Context } from "hono";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { schema as s } from "@bookit/db";
 import {
   createBookingSchema,
   layoutSeatTypes,
   verifyPaymentSchema,
   type BookingDetails,
+  type BookingSummary,
   type CheckoutOrder,
 } from "@bookit/shared";
 import { withDb, type Db } from "../db";
@@ -226,6 +227,37 @@ bookings.post("/payments/razorpay/webhook", withDb, async (c) => {
 });
 
 // ---------- read ----------
+/** The user's bookings. Unpaid attempts (pending/expired) are left out: they were never tickets. */
+bookings.get("/bookings", withDb, async (c) => {
+  const userId = c.get("userId");
+  if (!userId) return c.json({ error: "unauthorized" }, 401);
+  const rows = await c
+    .get("db")
+    .select({
+      id: s.bookings.id,
+      status: s.bookings.status,
+      ticketCode: s.bookings.ticketCode,
+      seatIds: s.bookings.seatIds,
+      totalPaise: s.bookings.totalPaise,
+      show: { startsAt: s.shows.startsAt, language: s.shows.language, format: s.shows.format },
+      movie: { title: s.movies.title, slug: s.movies.slug, posterUrl: s.movies.posterUrl },
+      theatre: { name: s.theatres.name },
+    })
+    .from(s.bookings)
+    .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+    .where(and(eq(s.bookings.userId, userId), inArray(s.bookings.status, ["confirmed", "refunded", "failed", "cancelled"])))
+    .orderBy(desc(s.shows.startsAt))
+    .limit(100);
+  return c.json({
+    bookings: rows.map(
+      (r): BookingSummary => ({ ...r, seatIds: [...r.seatIds].sort(), show: { ...r.show, startsAt: r.show.startsAt.toISOString() } }),
+    ),
+  });
+});
+
+
 bookings.get("/bookings/:id", withDb, async (c) => {
   const userId = c.get("userId");
   if (!userId) return c.json({ error: "unauthorized" }, 401);

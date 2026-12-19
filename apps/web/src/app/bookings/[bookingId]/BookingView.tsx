@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { formatPaise, type BookingDetails } from "@bookit/shared";
+import { TicketQr } from "@/components/TicketQr";
 import { formatDay, formatTime } from "@/lib/format";
 import { API_URL, loginHref, useSession } from "@/lib/session";
 
@@ -107,10 +108,15 @@ export function BookingView({ bookingId }: { bookingId: string }) {
           <Item label={`Seats (${b.seatIds.length})`}>{b.seatIds.join(", ")}</Item>
         </dl>
         {b.status === "confirmed" && b.ticketCode && (
-          <div className="flex flex-col items-center gap-1 border-t border-dashed border-edge bg-raised/50 p-5">
-            <span className="text-xs tracking-wider text-muted uppercase">Booking code</span>
-            <span className="font-mono text-3xl font-bold tracking-[0.25em] text-white">{b.ticketCode}</span>
-            <span className="text-xs text-muted">QR code ticket and email coming in the next update</span>
+          <div className="flex flex-col items-center gap-3 border-t border-dashed border-edge bg-raised/50 p-5">
+            <TicketQr ticketCode={b.ticketCode} className="size-52 rounded-xl" />
+            <div className="flex flex-col items-center gap-0.5">
+              <span className="text-xs tracking-wider text-muted uppercase">Booking code</span>
+              <span className="font-mono text-2xl font-bold tracking-[0.25em] text-white">{b.ticketCode}</span>
+            </div>
+            <span className="text-center text-xs text-muted">
+              Show this QR code at the entrance. Turn your screen brightness up.
+            </span>
           </div>
         )}
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 border-t border-edge p-5 text-sm">
@@ -129,6 +135,12 @@ export function BookingView({ bookingId }: { bookingId: string }) {
         </dl>
       </article>
 
+      <Link
+        href="/bookings"
+        className="flex min-h-12 items-center justify-center rounded-xl bg-raised font-semibold text-white hover:bg-edge"
+      >
+        My bookings
+      </Link>
       <Link
         href={b.status === "confirmed" ? `/${b.city.slug}` : backHref}
         className="flex min-h-12 items-center justify-center rounded-xl border border-edge font-semibold text-fg hover:border-accent"

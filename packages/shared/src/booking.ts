@@ -43,3 +43,18 @@ export interface BookingDetails {
   theatre: { name: string; address: string };
   city: { name: string; slug: string };
 }
+
+/** GET /bookings → the signed-in user's bookings (newest show first). */
+export interface BookingSummary {
+  id: string;
+  status: BookingStatus;
+  ticketCode: string | null;
+  seatIds: string[];
+  totalPaise: number;
+  show: { startsAt: string; language: string; format: string };
+  movie: { title: string; slug: string; posterUrl: string | null };
+  theatre: { name: string };
+}
+
+/** What the ticket QR code contains. The theatre's scanner looks the code up via the API. */
+export const ticketQrPayload = (ticketCode: string) => `BOOKIT:${ticketCode}`;

@@ -61,6 +61,14 @@ export function AccountButton() {
             {user.name && <p className="truncate font-semibold text-white">{user.name}</p>}
             <p className="truncate text-sm text-muted">{user.email}</p>
           </div>
+          <Link
+            href="/bookings"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="mt-1 flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-fg hover:bg-raised"
+          >
+            My bookings
+          </Link>
           <button
             type="button"
             role="menuitem"
@@ -68,7 +76,7 @@ export function AccountButton() {
               setOpen(false);
               void signOut();
             }}
-            className="mt-1 flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm text-fg hover:bg-raised"
+            className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm text-fg hover:bg-raised"
           >
             Sign out
           </button>
