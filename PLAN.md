@@ -97,6 +97,9 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date
 - [x] Seat map UI + holds (refreshes every 5 s)
+- [x] Hand-entered films Wikidata lacks (`packages/db/src/catalog-extra.ts`, Telugu releases)
+- [x] Dev posters: `posters-inbox/` + `npm run posters` (gitignored; real posters via R2 in Phase 2)
+- [x] Brand mark + favicon, Apple icon, PWA manifest icons (`apps/web/brand/`)
 - [ ] Live seat updates via WebSocket from the Durable Object (replaces polling)
 - [ ] Auth: Google sign-in + email OTP
 - [ ] Checkout with Razorpay **test mode**

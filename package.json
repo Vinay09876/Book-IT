@@ -17,7 +17,8 @@
     "db:studio": "npm run studio -w @bookit/db",
     "deploy:api": "npm run deploy -w api",
     "deploy:web": "npm run deploy -w web",
-    "db:seed": "npm run seed -w @bookit/db --"
+    "db:seed": "npm run seed -w @bookit/db --",
+    "posters": "npm run posters -w @bookit/db"
   },
   "engines": {
     "node": ">=20"

@@ -45,6 +45,8 @@ async function MovieContent({ params, searchParams }: Pick<Props, "params" | "se
 function MovieHero({ movie }: { movie: Movie }) {
   const p = posterPalette(movie.slug);
   const release = movie.releaseDate ? dateParts(movie.releaseDate) : null;
+  const directors = movie.cast.filter((c) => c.role === "Director").map((c) => c.name);
+  const actors = movie.cast.filter((c) => c.role !== "Director").map((c) => c.name);
 
   return (
     <section className="relative overflow-hidden border-b border-line" style={{ background: p.bg }}>
@@ -85,10 +87,16 @@ function MovieHero({ movie }: { movie: Movie }) {
                 <dd className="text-fg">{movie.genres.join(", ")}</dd>
               </>
             )}
-            {movie.cast.length > 0 && (
+            {directors.length > 0 && (
+              <>
+                <dt className="text-muted">Director</dt>
+                <dd className="text-fg">{directors.join(", ")}</dd>
+              </>
+            )}
+            {actors.length > 0 && (
               <>
                 <dt className="text-muted">Cast</dt>
-                <dd className="text-fg">{movie.cast.slice(0, 5).map((c) => c.name).join(", ")}</dd>
+                <dd className="text-fg">{actors.slice(0, 5).join(", ")}</dd>
               </>
             )}
           </dl>

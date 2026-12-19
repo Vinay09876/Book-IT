@@ -12,3 +12,7 @@ dist/
 *.tsbuildinfo
 .DS_Store
 npm-debug.log*
+
+# Development posters (not ours to publish; real ones come from distributors via R2)
+posters-inbox/
+apps/web/public/posters/

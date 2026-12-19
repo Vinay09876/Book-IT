@@ -6,7 +6,9 @@
  *
  * Movies: real recent and upcoming Indian releases from Wikidata (CC0, free for commercial use).
  * If Wikidata can't be reached, built-in sample movies are used instead.
+ * Plus hand-entered films Wikidata lacks (catalog-extra.ts, e.g. new Telugu releases).
  * Wikidata has no posters, and runtime is often missing (DEFAULT_RUNTIME is used): admins fill these in.
+ * Posters added with `npm run posters` are re-attached by slug.
  * Theatres are fictional placeholders until real partners are onboarded.
  */
 import { sql } from "drizzle-orm";
@@ -17,7 +19,9 @@ import {
   type SeatLayout,
   type WikidataFilm,
 } from "@bookit/shared";
+import { EXTRA_MOVIES } from "./catalog-extra";
 import { createDb } from "./index";
+import { posterUrlFor } from "./poster-files";
 import * as s from "./schema";
 
 try {
@@ -103,6 +107,22 @@ async function moviesFromWikidata(): Promise<MovieSeed[]> {
   ];
 }
 
+/** Hand-entered films (see catalog-extra.ts); status follows today's date. */
+function extraMovies(): MovieSeed[] {
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  return EXTRA_MOVIES.map((m) => ({
+    title: m.title,
+    slug: slugify(m.title),
+    synopsis: null,
+    durationMin: m.durationMin ?? DEFAULT_RUNTIME,
+    languages: m.languages,
+    genres: m.genres ?? [],
+    cast: [...(m.director ? [{ name: m.director, role: "Director" }] : []), ...m.cast.map((name) => ({ name }))],
+    releaseDate: m.releaseDate,
+    status: m.releaseDate <= today ? "now_showing" : "coming_soon",
+  }));
+}
+
 const SAMPLE_MOVIES: MovieSeed[] = [
   { title: "Monsoon Express", slug: "monsoon-express", durationMin: 148, languages: ["Hindi", "English"], genres: ["Drama", "Thriller"], certificate: "UA13+", status: "now_showing", synopsis: "Sample movie for development." },
   { title: "Northbound", slug: "northbound", durationMin: 124, languages: ["English"], genres: ["Thriller"], certificate: "UA", status: "now_showing", synopsis: "Sample movie for development." },
@@ -134,6 +154,10 @@ async function main() {
     console.warn("No usable Wikidata movies: using built-in sample movies.");
     movies = SAMPLE_MOVIES;
   }
+  const seen = new Set(movies.map((m) => m.title.toLowerCase()));
+  movies.push(...extraMovies().filter((m) => !seen.has(m.title.toLowerCase())));
+  // Re-attach posters saved earlier with `npm run posters` (files survive a --reset).
+  for (const m of movies) m.posterUrl ??= posterUrlFor(m.slug);
   const movieRows = await db.insert(s.movies).values(movies).returning();
   const nowShowing = movieRows.filter((m) => m.status === "now_showing");
 
