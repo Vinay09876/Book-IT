@@ -101,7 +101,9 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Dev posters: `posters-inbox/` + `npm run posters` (gitignored; real posters via R2 in Phase 2)
 - [x] Brand mark + favicon, Apple icon, PWA manifest icons (`apps/web/brand/`)
 - [ ] Live seat updates via WebSocket from the Durable Object (replaces polling)
-- [ ] Auth: Google sign-in + email OTP
+- [x] Auth: email code login, signed session cookie (no DB call per request), Bearer token for the app later
+- [ ] Google sign-in: code done; needs Google Cloud keys (SETUP_ACCOUNTS.md step 4)
+- [ ] Per-IP rate limit on login codes (today: 5 per email per hour) before launch
 - [ ] Checkout with Razorpay **test mode**
 - [ ] Ticket page with QR + email via Resend
 - [ ] My bookings, cancellation rules

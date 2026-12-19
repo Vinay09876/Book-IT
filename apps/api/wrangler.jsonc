@@ -9,8 +9,12 @@
   // Production variables. Local overrides go in .dev.vars (gitignored).
   "vars": {
     "ENVIRONMENT": "production",
-    "WEB_ORIGINS": "https://bookit.vinaycode.com"
+    "WEB_ORIGINS": "https://bookit.vinaycode.com",
+    "COOKIE_DOMAIN": "bookit.vinaycode.com",
+    "EMAIL_FROM": "Book It <tickets@vinaycode.com>"
   },
+  // Secrets (never here): `wrangler secret put AUTH_SECRET` (and GOOGLE_CLIENT_ID,
+  // GOOGLE_CLIENT_SECRET, RESEND_API_KEY) before the first deploy.
 
   // One ShowSeats object per show. SQLite-backed classes are required on the free plan.
   "durable_objects": {

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { loginHref } from "@/lib/session";
 import {
   MAX_SEATS_PER_BOOKING,
   SEAT_HOLD_MINUTES,
@@ -15,22 +17,8 @@ import {
 /** How often the seat map refreshes while open. WebSocket push replaces this later. */
 const POLL_MS = 5000;
 
-/**
- * TEMPORARY until sign-in exists: a random id per browser, sent as x-dev-user.
- * The API only accepts it in development.
- */
-function devUserId() {
-  try {
-    let id = localStorage.getItem("bookit.devUser");
-    if (!id) {
-      id = `dev-${crypto.randomUUID()}`;
-      localStorage.setItem("bookit.devUser", id);
-    }
-    return id;
-  } catch {
-    return "dev-anonymous";
-  }
-}
+/** Seats picked before signing in, restored when the user comes back from /login. */
+const pendingKey = (showId: string) => `bookit.pendingSeats.${showId}`;
 
 type Hold = { holdId: string; seatIds: string[]; expiresAt: number };
 
@@ -54,11 +42,25 @@ export function SeatPicker({
 
   const seatType = useMemo(() => layoutSeatTypes(layout), [layout]);
   const typeLabel = useMemo(() => new Map(layout.seatTypes.map((t) => [t.key, t.label])), [layout]);
-  const headers = useCallback(() => ({ "content-type": "application/json", "x-dev-user": devUserId() }), []);
+  const router = useRouter();
+
+  // Seats picked before signing in come back after login.
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(pendingKey(showId));
+      if (saved) {
+        sessionStorage.removeItem(pendingKey(showId));
+        const ids = JSON.parse(saved) as string[];
+        if (Array.isArray(ids) && ids.length) setTimeout(() => setPicked(ids.slice(0, MAX_SEATS_PER_BOOKING)), 0);
+      }
+    } catch {
+      /* storage blocked: nothing to restore */
+    }
+  }, [showId]);
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`${apiUrl}/shows/${showId}/seats`, { headers: headers(), cache: "no-store" });
+      const res = await fetch(`${apiUrl}/shows/${showId}/seats`, { credentials: "include", cache: "no-store" });
       if (!res.ok) return;
       const state = (await res.json()) as ShowSeatState;
       setTaken(state.seats);
@@ -69,7 +71,7 @@ export function SeatPicker({
     } catch {
       /* offline: keep the last known state */
     }
-  }, [apiUrl, showId, headers]);
+  }, [apiUrl, showId]);
 
   useEffect(() => {
     const first = setTimeout(() => void refresh(), 0);
@@ -103,11 +105,15 @@ export function SeatPicker({
     try {
       const res = await fetch(`${apiUrl}/shows/${showId}/hold`, {
         method: "POST",
-        headers: headers(),
+        credentials: "include",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ seatIds: picked }),
       });
       if (res.status === 401) {
-        setMessage({ tone: "info", text: "Please sign in to continue. (Sign-in is coming in the next update.)" });
+        try {
+          sessionStorage.setItem(pendingKey(showId), JSON.stringify(picked));
+        } catch {}
+        router.push(loginHref(`/shows/${showId}`));
         return;
       }
       const data = (await res.json()) as HoldResult | { error: string };
@@ -137,7 +143,7 @@ export function SeatPicker({
 
   async function releaseHold() {
     if (!hold) return;
-    await fetch(`${apiUrl}/shows/${showId}/hold/${hold.holdId}`, { method: "DELETE", headers: headers() }).catch(() => {});
+    await fetch(`${apiUrl}/shows/${showId}/hold/${hold.holdId}`, { method: "DELETE", credentials: "include" }).catch(() => {});
     setHold(null);
     void refresh();
   }

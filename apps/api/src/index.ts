@@ -3,7 +3,9 @@ import { cors } from "hono/cors";
 import { cache } from "hono/cache";
 import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
 import { withDb } from "./db";
+import { auth } from "./routes/auth";
 import { catalog, loadShow } from "./routes/catalog";
+import { readSession } from "./session";
 import type { AppEnv, Bindings } from "./types";
 
 export { ShowSeats } from "./show-seats";
@@ -15,17 +17,12 @@ app.use("*", async (c, next) => {
   return cors({ origin: origins, credentials: true })(c, next);
 });
 
-/**
- * TEMPORARY auth stub until real auth lands (PLAN.md, Phase 1).
- * In development only, the user is taken from the `x-dev-user` header.
- * In any other environment, requests have no user.
- */
-app.use("*", async (c, next) => {
-  c.set("userId", c.env.ENVIRONMENT === "development" ? (c.req.header("x-dev-user") ?? null) : null);
-  await next();
-});
+/** Who is signed in (signature check only, no DB): c.get("userId"). */
+app.use("*", readSession);
 
 app.get("/health", (c) => c.json({ ok: true, env: c.env.ENVIRONMENT }));
+
+app.route("/auth", auth);
 
 // ---------- catalogue (DB-backed, cacheable) ----------
 // The cache runs BEFORE withDb: a cached response never opens a database connection.

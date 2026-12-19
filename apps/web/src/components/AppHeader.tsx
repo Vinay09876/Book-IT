@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AccountButton } from "./AccountButton";
 import { Logo } from "./Logo";
 import { NavTabs } from "./NavTabs";
 
@@ -6,12 +7,12 @@ import { NavTabs } from "./NavTabs";
 export function AppHeader({ city }: { city: { name: string; slug: string } }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-panel/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
         <Logo href={`/${city.slug}`} />
         <NavTabs citySlug={city.slug} className="hidden sm:flex" />
         <Link
           href="/?change=1"
-          className="ml-auto flex min-h-11 items-center gap-1.5 rounded-full border border-edge bg-raised px-4 text-sm font-medium text-fg hover:border-accent"
+          className="ml-auto flex min-h-11 min-w-0 items-center gap-1.5 rounded-full border border-edge bg-raised px-4 text-sm font-medium text-fg hover:border-accent"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7FA6FF" strokeWidth="2" aria-hidden="true">
             <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" />
@@ -23,6 +24,7 @@ export function AppHeader({ city }: { city: { name: string; slug: string } }) {
             <path d="m6 9 6 6 6-6" />
           </svg>
         </Link>
+        <AccountButton />
       </div>
       <NavTabs citySlug={city.slug} className="mx-auto max-w-6xl px-3 pb-2 sm:hidden" />
     </header>

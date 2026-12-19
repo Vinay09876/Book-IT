@@ -50,20 +50,38 @@ TMDB was dropped: commercial use costs $149/month. Movie details come from **Wik
 
 ---
 
-## 4. Google OAuth (Sign in with Google) — Phase 1, auth step
-1. Go to https://console.cloud.google.com, sign in, and click **Select a project → New project** → name `bookit`.
-2. Left menu → **APIs & Services → OAuth consent screen** (also called "Google Auth Platform"):
-   - User type **External**, app name, support email, developer email → Save.
-   - Audience: add your own Gmail as a **test user** for now.
-3. **Clients → Create client** → Application type **Web application**:
-   - Authorized JavaScript origins: `http://localhost:3100`, `https://bookit.vinaycode.com`
-   - Authorized redirect URIs: Claude will give you the exact URLs at that step.
-4. Copy the **Client ID** and **Client secret**.
-5. **Paste them here:** `apps/api/.dev.vars`:
+## 4. Google OAuth (Sign in with Google) — Phase 1, auth step (free, ~10 minutes)
+Email-code login already works without this. This adds the "Continue with Google" button.
+Google's screens get renamed often; look for the same words if the layout differs.
+
+1. Go to https://console.cloud.google.com and sign in with your Gmail.
+   If asked, accept the terms. **No billing account or card is needed** for sign-in.
+2. Top bar → project picker → **New project** → name `bookit` → **Create**. Make sure `bookit` is selected.
+3. Left menu (☰) → **APIs & Services → OAuth consent screen** (it may open as **Google Auth Platform**) → **Get started**:
+   - App name: `Book It` · User support email: your Gmail → Next
+   - Audience: **External** → Next
+   - Contact email: your Gmail → Next → tick the agreement → **Create**
+4. **Audience** (left menu) → **Test users → Add users** → add your own Gmail (and anyone testing with you) → Save.
+   While the app is in "Testing", only these people (max 100) can use Google sign-in. That's fine until launch.
+5. **Clients** (left menu) → **Create client**:
+   - Application type: **Web application** · Name: `Book It web`
+   - **Authorised redirect URIs → Add URI**, add both, exactly:
+     ```
+     http://localhost:8787/auth/google/callback
+     https://api.bookit.vinaycode.com/auth/google/callback
+     ```
+   - (Authorised JavaScript origins: leave empty, not needed.)
+   - **Create**. A box shows the **Client ID** and **Client secret**. Copy both (or download the JSON).
+6. **Paste them** into `apps/api/.dev.vars` (never into chat or GitHub):
    ```
-   GOOGLE_CLIENT_ID=...
-   GOOGLE_CLIENT_SECRET=...
+   GOOGLE_CLIENT_ID=1234567890-abc...apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-...
    ```
+7. Restart `npm run dev` (or `npm run preview`) and click **Continue with Google** on http://localhost:3100/login.
+
+**Before public launch** (Phase 3): we "Publish app" in the same screen. Google then asks for a home page,
+privacy policy and terms URL on bookit.vinaycode.com (Claude writes those pages). We only ask for name,
+email and photo, so no paid security review is needed.
 
 ---
 
