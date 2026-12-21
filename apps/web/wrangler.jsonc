@@ -6,6 +6,8 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bookit-web" }],
+  // Page/data cache for OpenNext. The id is filled in when the namespace is created (deploy step).
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "local-dev-placeholder" }],
   "observability": { "enabled": true },
   "vars": {
     "NEXT_PUBLIC_API_URL": "https://api.bookit.vinaycode.com"
