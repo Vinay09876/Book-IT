@@ -1,4 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
+import { createDb, schema } from "@bookit/db";
 import {
   MAX_SEATS_PER_BOOKING,
   SEAT_HOLD_MS,
@@ -46,7 +48,35 @@ export class ShowSeats extends DurableObject<Env> {
       this.sold = new Set(sold ?? []);
       const holds = await ctx.storage.list<Hold>({ prefix: "hold:" });
       for (const h of holds.values()) this.addHoldToMemory(h);
+      if (!(await ctx.storage.get("dbSynced"))) await this.loadSoldFromDb();
     });
+  }
+
+  /**
+   * The database is the source of truth for sold seats. A new (or reset) object, or one in
+   * another environment than the payment happened in, starts empty: copy booked_seats in once.
+   * On failure it simply retries the next time the object starts.
+   */
+  private async loadSoldFromDb() {
+    const showId = this.ctx.id.name;
+    const url =
+      this.env.ENVIRONMENT === "development" && this.env.DATABASE_URL
+        ? this.env.DATABASE_URL
+        : (this.env.HYPERDRIVE?.connectionString ?? this.env.DATABASE_URL);
+    if (!showId || !url) return;
+    const db = createDb(url);
+    try {
+      const rows = await db
+        .select({ seatId: schema.bookedSeats.seatId })
+        .from(schema.bookedSeats)
+        .where(eq(schema.bookedSeats.showId, showId));
+      for (const r of rows) this.sold.add(r.seatId);
+      await this.ctx.storage.put({ sold: [...this.sold], dbSynced: true });
+    } catch (e) {
+      console.error("ShowSeats: could not load sold seats from the database", showId, e);
+    } finally {
+      this.ctx.waitUntil(db.$client.end({ timeout: 5 }));
+    }
   }
 
   // ---------- live updates (WebSocket) ----------
