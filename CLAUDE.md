@@ -29,6 +29,8 @@ npm run db:migrate       # apply migrations (needs DATABASE_URL in packages/db/.
 npm run db:seed          # demo data; `npm run db:seed -- --reset` wipes and reseeds (dev only)
 npm run db:extend-shows  # add sample shows for the next 7 days (never deletes)
 npm run db:cities        # add/update the city list from packages/db/src/india-cities.ts (never deletes)
+npm run db:demo-theatres # add missing sample theatres from demo-theatres.ts (then run db:extend-shows)
+npm run db:synopses      # fill missing movie descriptions from Wikipedia, credited (`-- --dry` to preview)
 npm run posters          # attach images from posters-inbox/ (dev only)
 npm run deploy:api       # deploy the API to api.bookit.vinaycode.com
 npm run deploy:web       # build with the live API URL, deploy to bookit.vinaycode.com

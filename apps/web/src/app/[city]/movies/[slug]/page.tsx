@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { formatPaise } from "@bookit/shared";
 import { AlreadyBooked } from "@/components/AlreadyBooked";
+import { ExpandableText } from "@/components/ExpandableText";
 import { Poster } from "@/components/Poster";
 import { ScrollRow } from "@/components/ScrollRow";
 import { getCity, getMovie, getShowtimes, type Movie } from "@/lib/api";
@@ -38,6 +39,7 @@ async function MovieContent({ params, searchParams }: Pick<Props, "params" | "se
     <main className="flex w-full flex-col">
       <MovieHero movie={movie} />
       <AlreadyBooked movieSlug={movie.slug} movieTitle={movie.title} />
+      {movie.synopsis && <AboutMovie synopsis={movie.synopsis} source={movie.synopsisSource} />}
       <Suspense fallback={<ShowtimesSkeleton />}>
         <ShowtimesSection movie={movie} citySlug={city.slug} cityName={city.name} searchParams={searchParams} />
       </Suspense>
@@ -104,8 +106,6 @@ function MovieHero({ movie }: { movie: Movie }) {
             )}
           </dl>
 
-          {movie.synopsis && <p className="hidden max-w-2xl text-sm leading-relaxed text-fg2 sm:block">{movie.synopsis}</p>}
-
           <div className="mt-1 flex flex-wrap gap-3">
             <a
               href="#showtimes"
@@ -142,6 +142,41 @@ function Chip({ children, strong = false }: { children: React.ReactNode; strong?
     >
       {children}
     </span>
+  );
+}
+
+/** "About the movie": the synopsis, credited when it comes from Wikipedia (CC BY-SA 4.0). */
+function AboutMovie({ synopsis, source }: { synopsis: string; source: string | null }) {
+  const fromWikipedia = source?.includes("wikipedia.org");
+  return (
+    <section className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 pt-6 sm:px-6" aria-labelledby="about-title">
+      <h2 id="about-title" className="font-display text-xl font-semibold text-white">
+        About the movie
+      </h2>
+      <div className="max-w-3xl">
+        <ExpandableText text={synopsis} className="leading-relaxed text-fg2" />
+      </div>
+      {source && (
+        <p className="text-xs text-muted">
+          {fromWikipedia ? (
+            <>
+              From{" "}
+              <a href={source} target="_blank" rel="noreferrer" className="underline hover:text-fg2">
+                Wikipedia
+              </a>
+              , under{" "}
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer" className="underline hover:text-fg2">
+                CC BY-SA 4.0
+              </a>
+            </>
+          ) : (
+            <a href={source} target="_blank" rel="noreferrer" className="underline hover:text-fg2">
+              Source
+            </a>
+          )}
+        </p>
+      )}
+    </section>
   );
 }
 

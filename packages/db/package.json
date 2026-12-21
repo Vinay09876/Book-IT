@@ -18,7 +18,8 @@
     "posters": "tsx src/posters.ts",
     "extend-shows": "tsx src/extend-shows.ts",
     "cities": "tsx src/cities.ts",
-    "demo-theatres": "tsx src/add-demo-theatres.ts"
+    "demo-theatres": "tsx src/add-demo-theatres.ts",
+    "synopses": "tsx src/synopses.ts"
   },
   "dependencies": {
     "@bookit/shared": "^0.0.0",

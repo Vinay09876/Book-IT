@@ -176,6 +176,8 @@ export const movies = pgTable(
     title: text().notNull(),
     slug: text().notNull().unique(),
     synopsis: text(),
+    /** Where the synopsis came from (e.g. a Wikipedia page, shown with credit). Null = written by us. */
+    synopsisSource: text(),
     durationMin: integer().notNull(),
     languages: text().array().notNull(),
     genres: text().array().notNull().default(sql`'{}'::text[]`),

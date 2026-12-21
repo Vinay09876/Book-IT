@@ -34,6 +34,8 @@ export interface MovieCard {
 
 export interface Movie extends MovieCard {
   synopsis: string | null;
+  /** Link to where the synopsis came from (credited on the page); null = our own text. */
+  synopsisSource: string | null;
   backdropUrl: string | null;
   trailerUrl: string | null;
   cast: { name: string; role?: string; photoUrl?: string }[];
