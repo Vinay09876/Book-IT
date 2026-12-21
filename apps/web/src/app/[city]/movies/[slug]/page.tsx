@@ -39,10 +39,7 @@ async function MovieContent({ params, searchParams }: Pick<Props, "params" | "se
     <main className="flex w-full flex-col">
       <MovieHero movie={movie} />
       <AlreadyBooked movieSlug={movie.slug} movieTitle={movie.title} />
-      <AboutMovie
-        synopsis={movie.synopsis ?? factSummary(movie)}
-        source={movie.synopsis ? movie.synopsisSource : null}
-      />
+      {movie.synopsis && <AboutMovie synopsis={movie.synopsis} source={movie.synopsisSource} />}
       <Suspense fallback={<ShowtimesSkeleton />}>
         <ShowtimesSection movie={movie} citySlug={city.slug} cityName={city.name} searchParams={searchParams} />
       </Suspense>
@@ -146,32 +143,6 @@ function Chip({ children, strong = false }: { children: React.ReactNode; strong?
       {children}
     </span>
   );
-}
-
-/**
- * For movies nobody has written a description for yet: a plain summary built only from facts
- * we store (language, director, cast, release date, genre). A written synopsis replaces it.
- */
-function factSummary(movie: Movie): string {
-  const directors = movie.cast.filter((c) => c.role === "Director").map((c) => c.name);
-  const actors = movie.cast.filter((c) => c.role !== "Director").map((c) => c.name).slice(0, 3);
-  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : (xs[0] ?? ""));
-  const langs = movie.languages.length ? `${list(movie.languages)}-language ` : "";
-  let s = `${movie.title} is a${/^[aeiou]/i.test(langs || "film") ? "n" : ""} ${langs}film`;
-  if (directors.length) s += ` directed by ${list(directors)}`;
-  if (actors.length) s += `${directors.length ? "," : ""} starring ${list(actors)}`;
-  s += ".";
-  if (movie.releaseDate) {
-    const when = new Date(`${movie.releaseDate}T00:00:00+05:30`).toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      timeZone: "Asia/Kolkata",
-    });
-    s += movie.status !== "coming_soon" ? ` It released in theatres on ${when}.` : ` It releases in theatres on ${when}.`;
-  }
-  if (movie.genres.length) s += ` Genre: ${movie.genres.join(", ")}.`;
-  return s;
 }
 
 /** "About the movie": the synopsis, credited when it comes from Wikipedia (CC BY-SA 4.0). */
