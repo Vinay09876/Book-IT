@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { RedirectToSavedCity } from "@/components/CityMemory";
 import { getCities } from "@/lib/api";
+import { CityPicker } from "./CityPicker";
 
 export default async function ChooseCity() {
   const cities = await getCities();
@@ -18,19 +18,7 @@ export default async function ChooseCity() {
           Cities couldn’t be loaded right now. Please try again in a moment.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {cities.map((c) => (
-            <li key={c.id}>
-              <Link
-                href={`/${c.slug}`}
-                className="flex min-h-16 flex-col justify-center rounded-xl border border-edge bg-panel px-4 py-3 hover:border-accent"
-              >
-                <span className="font-semibold text-white">{c.name}</span>
-                <span className="text-xs text-muted">{c.state}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <CityPicker cities={cities} />
       )}
     </main>
   );

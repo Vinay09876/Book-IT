@@ -14,6 +14,10 @@ export interface City {
   name: string;
   slug: string;
   state: string;
+  lat: number | null;
+  lng: number | null;
+  /** Theatres open for booking here; 0 = not in this city yet. */
+  theatres: number;
 }
 
 export interface MovieCard {
@@ -72,7 +76,7 @@ async function get<T>(path: string): Promise<T | null> {
 export async function getCities(): Promise<City[]> {
   "use cache";
   cacheLife("hours");
-  return (await get<City[]>("/cities")) ?? [];
+  return (await get<City[]>("/cities?v=2")) ?? [];
 }
 
 export async function getCity(slug: string): Promise<City | null> {

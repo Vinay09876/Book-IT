@@ -95,6 +95,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] **First deploy (21 Dec 2026):** bookit.vinaycode.com + api.bookit.vinaycode.com on Workers free plan
   (KV page cache, Hyperdrive, custom domains; site marked noindex until launch)
 - [x] City selector (city in the URL, remembered in localStorage)
+- [x] All major Indian cities (~116) with coordinates; "Detect my location" picks the nearest city; cities without theatres show "coming soon" + nearest cities with shows
 - [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date

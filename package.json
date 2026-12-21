@@ -19,6 +19,7 @@
     "deploy:web": "npm run deploy -w web",
     "db:seed": "npm run seed -w @bookit/db --",
     "db:extend-shows": "npm run extend-shows -w @bookit/db",
+    "db:cities": "npm run cities -w @bookit/db",
     "posters": "npm run posters -w @bookit/db"
   },
   "engines": {

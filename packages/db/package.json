@@ -16,7 +16,8 @@
     "studio": "drizzle-kit studio",
     "seed": "tsx src/seed.ts",
     "posters": "tsx src/posters.ts",
-    "extend-shows": "tsx src/extend-shows.ts"
+    "extend-shows": "tsx src/extend-shows.ts",
+    "cities": "tsx src/cities.ts"
   },
   "dependencies": {
     "@bookit/shared": "^0.0.0",

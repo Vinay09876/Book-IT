@@ -5,9 +5,12 @@ import { RememberCity } from "@/components/CityMemory";
 import { SiteFooter } from "@/components/SiteFooter";
 import { getCities, getCity } from "@/lib/api";
 
-/** Prerender every active city's pages at build time. */
+/**
+ * Prerender the pages of cities that have theatres at build time. Other cities render on
+ * first visit and are cached then (keeps deploys fast and within the free KV write limit).
+ */
 export async function generateStaticParams() {
-  return (await getCities()).map((c) => ({ city: c.slug }));
+  return (await getCities()).filter((c) => c.theatres > 0).map((c) => ({ city: c.slug }));
 }
 
 /** Shared by all city pages: the header stays in place while you move between them. */

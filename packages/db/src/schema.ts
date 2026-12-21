@@ -8,6 +8,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -102,6 +103,9 @@ export const cities = pgTable("cities", {
   name: text().notNull(),
   slug: text().notNull().unique(),
   state: text().notNull(),
+  /** City centre, used to find the nearest city to a visitor. */
+  latitude: doublePrecision(),
+  longitude: doublePrecision(),
   isActive: boolean().notNull().default(true),
   createdAt: createdAt(),
 });

@@ -22,6 +22,13 @@
       "when": 1797591294128,
       "tag": "0002_add_wikidata_id",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797833325550,
+      "tag": "0003_city_coordinates",
+      "breakpoints": true
     }
   ]
 }

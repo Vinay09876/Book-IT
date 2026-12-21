@@ -33,13 +33,27 @@ const movieCard = {
   releaseDate: s.movies.releaseDate,
 };
 
-/** GET /cities */
+/**
+ * GET /cities
+ * Every active city, with its centre (for "detect my location") and how many theatres
+ * are open for booking there (0 = we're not in that city yet).
+ */
 catalog.get("/cities", async (c) => {
   const rows = await c
     .get("db")
-    .select({ id: s.cities.id, name: s.cities.name, slug: s.cities.slug, state: s.cities.state })
+    .select({
+      id: s.cities.id,
+      name: s.cities.name,
+      slug: s.cities.slug,
+      state: s.cities.state,
+      lat: s.cities.latitude,
+      lng: s.cities.longitude,
+      theatres: sql<number>`count(${s.theatres.id})::int`,
+    })
     .from(s.cities)
+    .leftJoin(s.theatres, and(eq(s.theatres.cityId, s.cities.id), eq(s.theatres.status, "active")))
     .where(eq(s.cities.isActive, true))
+    .groupBy(s.cities.id)
     .orderBy(asc(s.cities.name));
   c.header("Cache-Control", cache(3600));
   return c.json(rows);

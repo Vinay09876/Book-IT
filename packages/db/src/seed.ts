@@ -21,6 +21,7 @@ import {
 } from "@bookit/shared";
 import { EXTRA_MOVIES } from "./catalog-extra";
 import { createDb } from "./index";
+import { cityValues } from "./india-cities";
 import { posterUrlFor } from "./poster-files";
 import * as s from "./schema";
 
@@ -161,13 +162,8 @@ async function main() {
   const movieRows = await db.insert(s.movies).values(movies).returning();
   const nowShowing = movieRows.filter((m) => m.status === "now_showing");
 
-  const [mumbai] = await db
-    .insert(s.cities)
-    .values([
-      { name: "Mumbai", slug: "mumbai", state: "Maharashtra" },
-      { name: "Pune", slug: "pune", state: "Maharashtra" },
-    ])
-    .returning();
+  const cityRows = await db.insert(s.cities).values(cityValues()).returning();
+  const mumbai = cityRows.find((c) => c.slug === "mumbai");
 
   const theatreRows = await db
     .insert(s.theatres)
@@ -222,7 +218,7 @@ async function main() {
   await db.insert(s.shows).values(showValues);
 
   console.log(
-    `Seeded: ${movieRows.length} movies, 2 cities, ${theatreRows.length} theatres, ` +
+    `Seeded: ${movieRows.length} movies, ${cityRows.length} cities, ${theatreRows.length} theatres, ` +
       `${screenRows.length} screens, ${showValues.length} shows.`,
   );
 }

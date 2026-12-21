@@ -3,7 +3,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { MovieBrowser, MovieGridSkeleton } from "@/components/MovieBrowser";
 import { Poster } from "@/components/Poster";
-import { getCity, getMovies, type MovieCard } from "@/lib/api";
+import { getCities, getCity, getMovies, type City, type MovieCard } from "@/lib/api";
+import { nearestOpenCities } from "@/lib/cities";
 import { formatDuration, posterPalette } from "@/lib/format";
 
 export async function generateMetadata(props: PageProps<"/[city]">): Promise<Metadata> {
@@ -23,8 +24,9 @@ export default function CityHome(props: PageProps<"/[city]">) {
 
 async function CityHomeContent({ params }: { params: PageProps<"/[city]">["params"] }) {
   const { city: slug } = await params;
-  const [city, { nowShowing }] = await Promise.all([getCity(slug), getMovies(slug)]);
+  const [city, { nowShowing }, cities] = await Promise.all([getCity(slug), getMovies(slug), getCities()]);
   if (!city) return null; // the layout shows "not found"
+  if (city.theatres === 0) return <NotHereYet city={city} cities={cities} />;
   const [spotlight] = nowShowing;
 
   return (
@@ -53,6 +55,62 @@ async function CityHomeContent({ params }: { params: PageProps<"/[city]">["param
     </main>
   );
 }
+
+/** A city in our list where no theatre has joined yet. */
+function NotHereYet({ city, cities }: { city: City; cities: City[] }) {
+  const nearby = nearestOpenCities(city, cities);
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-10 sm:px-6 sm:py-14">
+      <div className="flex flex-col gap-3">
+        <h1 className="font-display text-3xl font-semibold text-white">Book It is coming to {city.name}</h1>
+        <p className="text-fg2">
+          No theatres in {city.name} sell tickets on Book It yet. We’re adding cities as theatres join.
+        </p>
+      </div>
+      {nearby.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="nearby">
+          <h2 id="nearby" className="text-sm font-semibold tracking-wide text-muted uppercase">
+            Nearest cities with shows
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {nearby.map(({ city: c, km }) => (
+              <li key={c.id}>
+                <Link
+                  href={`/${c.slug}`}
+                  className="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-edge bg-panel px-4 py-3 hover:border-accent"
+                >
+                  <span className="flex flex-col">
+                    <span className="font-semibold text-white">{c.name}</span>
+                    <span className="text-xs text-muted">
+                      {c.theatres} {c.theatres === 1 ? "theatre" : "theatres"}
+                    </span>
+                  </span>
+                  {km != null && <span className="text-sm text-fg2">{formatKm(km)} away</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href={`/${city.slug}/coming-soon`}
+          className="flex min-h-12 items-center rounded-xl border border-edge bg-raised px-5 font-medium text-fg hover:border-accent"
+        >
+          See upcoming movies
+        </Link>
+        <Link
+          href="/?change=1"
+          className="flex min-h-12 items-center rounded-xl border border-edge bg-raised px-5 font-medium text-fg hover:border-accent"
+        >
+          Choose another city
+        </Link>
+      </div>
+    </main>
+  );
+}
+
+const formatKm = (km: number) => `${km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString("en-IN")} km`;
 
 /** Big banner for the newest release. */
 function Spotlight({ movie, citySlug }: { movie: MovieCard; citySlug: string }) {
