@@ -8,15 +8,17 @@ import { bookings } from "./routes/bookings";
 import { seatsFor } from "./seats";
 import { catalog, loadShow } from "./routes/catalog";
 import { readSession } from "./session";
-import type { AppEnv } from "./types";
+import type { AppEnv, Bindings } from "./types";
 
 export { ShowSeats } from "./show-seats";
 
 const app = new Hono<AppEnv>();
 
+const webOrigins = (env: Bindings) => env.WEB_ORIGINS.split(",").map((o) => o.trim());
+
 app.use("*", async (c, next) => {
-  const origins = c.env.WEB_ORIGINS.split(",").map((o) => o.trim());
-  return cors({ origin: origins, credentials: true })(c, next);
+  if (c.req.path.endsWith("/live")) return next(); // WebSocket upgrades don't use CORS (checked in the route)
+  return cors({ origin: webOrigins(c.env), credentials: true })(c, next);
 });
 
 /** Who is signed in (signature check only, no DB): c.get("userId"). */
@@ -41,6 +43,23 @@ app.get("/shows/:showId/seats", async (c) => {
   const state = await seatsFor(c.env, c.req.param("showId")).getState(c.get("userId") ?? undefined);
   c.header("Cache-Control", "no-store");
   return c.json(state);
+});
+
+/**
+ * Live seat updates: a WebSocket to the show's Durable Object, which pushes every change.
+ * Browsers send cookies with WebSocket requests from any site, so the Origin is checked
+ * (apps without an Origin header, like the future mobile app, are allowed).
+ */
+app.get("/shows/:showId/live", async (c) => {
+  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "expected_websocket" }, 426);
+  const origin = c.req.header("origin");
+  if (origin && !webOrigins(c.env).includes(origin)) return c.json({ error: "forbidden_origin" }, 403);
+  const showId = c.req.param("showId");
+  if (!/^[0-9a-f-]{36}$/i.test(showId)) return c.json({ error: "not_found" }, 404);
+
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("x-bookit-user", c.get("userId") ?? ""); // verified by readSession; never trusted from the client
+  return seatsFor(c.env, showId).fetch(new Request(c.req.raw, { headers }));
 });
 
 app.post("/shows/:showId/hold", withDb, async (c) => {

@@ -3,6 +3,7 @@ import {
   MAX_SEATS_PER_BOOKING,
   SEAT_HOLD_MS,
   type HoldResult,
+  type LiveSeatMessage,
   type ShowSeatState,
 } from "@bookit/shared";
 
@@ -24,22 +25,87 @@ interface Hold {
  * State is kept in memory for speed and written to durable storage on every change,
  * so it survives restarts and evictions.
  *
- * TODO (Phase 1): WebSocket broadcast (hibernation API) so open seat maps update live.
+ * Live updates: open seat maps connect a WebSocket (fetch below). After every change one
+ * message is broadcast to all of them. The Hibernation API lets the object sleep between
+ * changes while keeping the sockets open, so thousands of idle viewers cost nothing.
  */
 export class ShowSeats extends DurableObject<Env> {
   private sold = new Set<string>();
   private holds = new Map<string, Hold>();
   /** seatId -> holdId */
   private seatHold = new Map<string, string>();
+  /** userId -> anonymous tag shown to viewers (never the user id itself). */
+  private tags = new Map<string, string>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // Keep-alive pings are answered without waking the object.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     ctx.blockConcurrencyWhile(async () => {
       const sold = await ctx.storage.get<string[]>("sold");
       this.sold = new Set(sold ?? []);
       const holds = await ctx.storage.list<Hold>({ prefix: "hold:" });
       for (const h of holds.values()) this.addHoldToMemory(h);
     });
+  }
+
+  // ---------- live updates (WebSocket) ----------
+
+  /** The Worker forwards GET /shows/:id/live here, with the verified user in x-bookit-user. */
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+    const userId = request.headers.get("x-bookit-user") || null;
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    await this.purgeExpired();
+    server.send(JSON.stringify({ type: "hello", me: userId ? await this.tagFor(userId) : null } satisfies LiveSeatMessage));
+    server.send(await this.stateMessage());
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage() {
+    /* viewers only listen; "ping" is answered automatically */
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number, reason: string) {
+    try {
+      ws.close(code, reason);
+    } catch {
+      /* already closed */
+    }
+  }
+
+  private async tagFor(userId: string) {
+    let tag = this.tags.get(userId);
+    if (!tag) {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${this.ctx.id.toString()}:${userId}`));
+      tag = [...new Uint8Array(digest).slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      this.tags.set(userId, tag);
+    }
+    return tag;
+  }
+
+  private async stateMessage() {
+    const held: Record<string, string> = {};
+    for (const h of this.holds.values()) {
+      const tag = await this.tagFor(h.userId);
+      for (const s of h.seatIds) held[s] = tag;
+    }
+    return JSON.stringify({ type: "state", sold: [...this.sold], held } satisfies LiveSeatMessage);
+  }
+
+  /** Send the current state to every open seat map of this show. */
+  private async broadcast() {
+    const sockets = this.ctx.getWebSockets();
+    if (!sockets.length) return;
+    const msg = await this.stateMessage();
+    for (const ws of sockets) {
+      try {
+        ws.send(msg);
+      } catch {
+        /* closing socket */
+      }
+    }
   }
 
   // ---------- public RPC methods ----------
@@ -89,6 +155,7 @@ export class ShowSeats extends DurableObject<Env> {
     this.addHoldToMemory(hold);
     await this.ctx.storage.put(`hold:${hold.id}`, hold);
     await this.scheduleAlarm();
+    await this.broadcast();
     return { ok: true, holdId: hold.id, seatIds: hold.seatIds, expiresAt: hold.expiresAt };
   }
 
@@ -103,6 +170,8 @@ export class ShowSeats extends DurableObject<Env> {
     const h = this.holds.get(holdId);
     if (!h || h.userId !== userId) return false;
     await this.removeHold(holdId);
+    await this.scheduleAlarm();
+    await this.broadcast();
     return true;
   }
 
@@ -129,6 +198,8 @@ export class ShowSeats extends DurableObject<Env> {
     if (h) await this.removeHold(holdId);
     for (const s of seatIds) this.sold.add(s);
     await this.ctx.storage.put({ sold: [...this.sold], [`confirmed:${holdId}`]: seatIds });
+    await this.scheduleAlarm();
+    await this.broadcast();
     return { ok: true };
   }
 
@@ -136,6 +207,7 @@ export class ShowSeats extends DurableObject<Env> {
   async unsell(seatIds: string[]): Promise<void> {
     for (const s of seatIds) this.sold.delete(s);
     await this.ctx.storage.put("sold", [...this.sold]);
+    await this.broadcast();
   }
 
   /**
@@ -145,6 +217,7 @@ export class ShowSeats extends DurableObject<Env> {
   async syncSold(seatIds: string[]): Promise<void> {
     this.sold = new Set(seatIds);
     await this.ctx.storage.put("sold", seatIds);
+    await this.broadcast();
   }
 
   // ---------- internals ----------
@@ -167,9 +240,12 @@ export class ShowSeats extends DurableObject<Env> {
     await this.ctx.storage.delete(`hold:${holdId}`);
   }
 
+  /** Drops expired holds; tells open seat maps if any seats were freed. */
   private async purgeExpired() {
     const now = Date.now();
-    for (const h of [...this.holds.values()]) if (h.expiresAt <= now) await this.removeHold(h.id);
+    const expired = [...this.holds.values()].filter((h) => h.expiresAt <= now);
+    for (const h of expired) await this.removeHold(h.id);
+    if (expired.length) await this.broadcast();
   }
 
   private async scheduleAlarm() {

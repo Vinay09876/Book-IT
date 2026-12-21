@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginHref } from "@/lib/session";
 import { loadRazorpay, openRazorpay, type RazorpaySuccess } from "@/lib/razorpay";
@@ -11,13 +11,16 @@ import {
   layoutSeatTypes,
   type CheckoutOrder,
   type HoldResult,
+  type LiveSeatMessage,
   type SeatLayout,
   type ShowPrices,
   type ShowSeatState,
 } from "@bookit/shared";
 
-/** How often the seat map refreshes while open. WebSocket push replaces this later. */
+/** Fallback refresh, used only while the live connection is down. */
 const POLL_MS = 5000;
+/** Keeps the live connection open through proxies and mobile networks. */
+const PING_MS = 30_000;
 
 /** Seats picked before signing in, restored when the user comes back from /login. */
 const pendingKey = (showId: string) => `bookit.pendingSeats.${showId}`;
@@ -65,25 +68,76 @@ export function SeatPicker({
     }
   }, [showId]);
 
+  const applyState = useCallback((state: ShowSeatState) => {
+    setTaken(state.seats);
+    setLoaded(true);
+    // Seats someone else just took are removed from the selection.
+    setPicked((p) => p.filter((id) => !state.seats[id]));
+    if (state.mine.length) setPicked((p) => (p.length ? p : state.mine));
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
       const res = await fetch(`${apiUrl}/shows/${showId}/seats`, { credentials: "include", cache: "no-store" });
       if (!res.ok) return;
-      const state = (await res.json()) as ShowSeatState;
-      setTaken(state.seats);
-      setLoaded(true);
-      // Seats someone else just took are removed from the selection.
-      setPicked((p) => p.filter((id) => !state.seats[id]));
-      if (state.mine.length) setPicked((p) => (p.length ? p : state.mine));
+      applyState((await res.json()) as ShowSeatState);
     } catch {
       /* offline: keep the last known state */
     }
-  }, [apiUrl, showId]);
+  }, [apiUrl, showId, applyState]);
+
+  // Live updates: the server pushes every change. Reconnects automatically (1s, 2s, 4s… up to 30s).
+  const live = useRef(false);
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let me: string | null = null;
+    let stopped = false;
+    let retry = 0;
+    let ping: ReturnType<typeof setInterval> | undefined;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+
+    const connect = () => {
+      ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/shows/${showId}/live`);
+      ws.onopen = () => {
+        retry = 0;
+        live.current = true;
+        ping = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send("ping"), PING_MS);
+      };
+      ws.onmessage = (e) => {
+        if (e.data === "pong") return;
+        const msg = JSON.parse(String(e.data)) as LiveSeatMessage;
+        if (msg.type === "hello") {
+          me = msg.me;
+          return;
+        }
+        const seats: ShowSeatState["seats"] = {};
+        const mine: string[] = [];
+        for (const id of msg.sold) seats[id] = "sold";
+        for (const [id, tag] of Object.entries(msg.held)) {
+          if (me && tag === me) mine.push(id);
+          else seats[id] = "held";
+        }
+        applyState({ seats, mine });
+      };
+      ws.onclose = () => {
+        live.current = false;
+        clearInterval(ping);
+        if (!stopped) reconnect = setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++));
+      };
+    };
+    connect();
+    return () => {
+      stopped = true;
+      clearInterval(ping);
+      clearTimeout(reconnect);
+      ws?.close();
+    };
+  }, [apiUrl, showId, applyState]);
 
   useEffect(() => {
     const first = setTimeout(() => void refresh(), 0);
     const t = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      if (!live.current && document.visibilityState === "visible") void refresh();
     }, POLL_MS);
     return () => {
       clearTimeout(first);

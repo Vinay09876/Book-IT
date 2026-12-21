@@ -21,6 +21,15 @@ export type HoldResult =
   | { ok: false; reason: "unavailable"; unavailable: string[] }
   | { ok: false; reason: "too_many" | "invalid_seats" | "already_holding" };
 
+/**
+ * Live seat updates over WebSocket (GET /shows/:id/live).
+ * Each viewer first gets "hello" with their own anonymous tag, then a "state" after every change.
+ * Held seats carry the holder's tag, so a viewer can tell their own held seats from others'.
+ */
+export type LiveSeatMessage =
+  | { type: "hello"; me: string | null }
+  | { type: "state"; sold: string[]; held: Record<string, string> };
+
 export interface ApiError {
   error: string;
   details?: unknown;
