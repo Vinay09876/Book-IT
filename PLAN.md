@@ -99,6 +99,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Language chips: city language first, no scroll bar over chips; "You already have tickets" popup on a movie page
 - [x] "About the movie" on the movie page (Read more); descriptions auto-filled from Wikipedia with credit (`db:synopses`). TODO: admin panel to write/edit descriptions for films Wikipedia lacks
 - [ ] FOLLOW-UP: background page refresh (ISR revalidate via memory queue) hangs on Workers, so city pages keep the copy from the last deploy. Visitors are unaffected (no errors), and showtimes and seats are fresh. Fix, or redeploy after catalogue changes. Also remove `no_handle_cross_request_promise_resolution` from apps/web/wrangler.jsonc once opennextjs-cloudflare#1550 is fixed.
+- [ ] IMPORTANT before launch: the web page cache (Workers KV) allows only 1,000 saves/day on the free plan. On 2026-12-21, about 12 deploys plus a stress test used them all and deploys failed (code 10048). Options: move the cache to R2 (1M writes/month free, needs a card on file), use longer cacheLife so fewer saves happen, or deploy less often. Pending: deploy the revert of the "factual summary" (commit 2a9149d) after the daily reset (05:30 IST).
 - [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date
