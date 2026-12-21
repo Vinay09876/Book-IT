@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { formatPaise } from "@bookit/shared";
 import { AlreadyBooked } from "@/components/AlreadyBooked";
 import { Poster } from "@/components/Poster";
+import { ScrollRow } from "@/components/ScrollRow";
 import { getCity, getMovie, getShowtimes, type Movie } from "@/lib/api";
 import { dateParts, formatDuration, formatTime, posterPalette } from "@/lib/format";
 
@@ -183,7 +184,7 @@ async function ShowtimesSection({
         Showtimes in {cityName}
       </h2>
 
-      <nav aria-label="Choose date" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+      <ScrollRow as="nav" label="Choose date">
         {data.dates.map((d) => {
           const p = dateParts(d);
           const on = d === selected;
@@ -203,7 +204,7 @@ async function ShowtimesSection({
             </Link>
           );
         })}
-      </nav>
+      </ScrollRow>
 
       {data.theatres.length === 0 ? (
         <p className="rounded-xl border border-edge bg-panel p-5 text-fg2">No shows on this date. Pick another date above.</p>
