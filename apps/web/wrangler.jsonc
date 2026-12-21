@@ -3,7 +3,10 @@
   "name": "bookit-web",
   "main": ".open-next/worker.js",
   "compatibility_date": "2025-09-01",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // no_handle_cross_request_promise_resolution: workaround for opennextjs-cloudflare#1550 (a page
+  // render shared between visitors breaks every later visitor if its first request is cut short,
+  // giving error 1101). Remove once that issue is fixed upstream.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "no_handle_cross_request_promise_resolution"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bookit-web" }],
   // Page/data cache for OpenNext (KV namespace "bookit-web-cache").
