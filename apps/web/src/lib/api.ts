@@ -81,7 +81,7 @@ export async function getCities(): Promise<City[]> {
 
 export async function getCity(slug: string): Promise<City | null> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   return (await getCities()).find((c) => c.slug === slug) ?? null;
 }
 
