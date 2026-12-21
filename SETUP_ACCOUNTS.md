@@ -120,13 +120,19 @@ events `payment.captured` and `order.paid`, a random secret → `wrangler secret
 
 ---
 
-## 7. Cloudflare deploy + subdomain — end of Phase 1
-You already have Cloudflare with `vinaycode.com`.
-1. In a terminal in this project run `npx wrangler login`. A browser opens; click **Allow**.
-2. Claude runs the deploys. Subdomains (`bookit.vinaycode.com`, `api.bookit.vinaycode.com`) are
-   attached automatically through `routes` in `wrangler.jsonc`. No manual DNS needed.
-3. Production secrets are set with `npx wrangler secret put NAME` (Claude gives you the exact commands;
-   you paste the value into the terminal prompt, not into any file).
+## 7. Cloudflare deploy + subdomain — DONE (21 Dec 2026)
+Live: **https://bookit.vinaycode.com** (website) and **https://api.bookit.vinaycode.com** (API).
+- Logged in once with `npx wrangler login` (Allow in the browser).
+- Created (all free tier): KV namespace `bookit-web-cache` (page cache), Hyperdrive `bookit-db`
+  (pooled Neon connection, **query caching disabled**), custom domains for both Workers. `*.workers.dev` URLs are off.
+- API secrets live in Cloudflare (encrypted): AUTH_SECRET (production-only), GOOGLE_CLIENT_ID/SECRET,
+  RAZORPAY_KEY_ID/SECRET (test keys for now). Change one with `npx wrangler secret put NAME` in `apps/api`.
+
+**Deploy again after changes** (from the repo root; API first if both changed):
+```
+npm run deploy:api
+npm run deploy:web
+```
 
 ---
 

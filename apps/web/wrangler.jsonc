@@ -6,13 +6,14 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bookit-web" }],
-  // Page/data cache for OpenNext. The id is filled in when the namespace is created (deploy step).
-  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "local-dev-placeholder" }],
+  // Page/data cache for OpenNext (KV namespace "bookit-web-cache").
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "34733f2d84c445fc8166899dd29bd2a9" }],
   "observability": { "enabled": true },
   "vars": {
     "NEXT_PUBLIC_API_URL": "https://api.bookit.vinaycode.com"
-  }
-
-  // Enabled when deploying to the subdomain:
-  // "routes": [{ "pattern": "bookit.vinaycode.com", "custom_domain": true }]
+  },
+  // Only reachable on our own domain (no *.workers.dev or preview URLs).
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "bookit.vinaycode.com", "custom_domain": true }]
 }

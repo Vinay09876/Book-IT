@@ -8,7 +8,11 @@ import type { AppEnv } from "./types";
  * The connection is closed after the response is sent.
  */
 export const withDb = createMiddleware<AppEnv>(async (c, next) => {
-  const url = c.env.HYPERDRIVE?.connectionString ?? c.env.DATABASE_URL;
+  // Local development talks to Neon directly; production goes through Hyperdrive.
+  const url =
+    c.env.ENVIRONMENT === "development" && c.env.DATABASE_URL
+      ? c.env.DATABASE_URL
+      : (c.env.HYPERDRIVE?.connectionString ?? c.env.DATABASE_URL);
   if (!url) throw new Error("No database configured (HYPERDRIVE binding or DATABASE_URL).");
   const db = createDb(url);
   c.set("db", db);

@@ -92,6 +92,8 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] TMDB rejected: commercial use costs $149/month
 
 ### Phase 1 — Customer MVP
+- [x] **First deploy (21 Dec 2026):** bookit.vinaycode.com + api.bookit.vinaycode.com on Workers free plan
+  (KV page cache, Hyperdrive, custom domains; site marked noindex until launch)
 - [x] City selector (city in the URL, remembered in localStorage)
 - [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
@@ -108,6 +110,8 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Checkout with Razorpay (order → Checkout popup → signature verify; webhook backup; auto-refund if seats lost)
 - [ ] Razorpay test keys in `.dev.vars`, then a real test payment in the browser
 - [ ] Expire stale pending bookings in bulk (today: shown as expired when read)
+- [ ] Separate production database (Neon branch) before launch: local dev and the live site share one DB today
+- [ ] Sample showtimes: run `npm run db:extend-shows` every few days until theatres schedule their own (Phase 2)
 - [x] Ticket page with QR code (BOOKIT:<code>) + booking code
 - [ ] Ticket email via Resend (needs Resend account + DNS records)
 - [x] My bookings (upcoming / past & refunded)

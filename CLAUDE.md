@@ -39,6 +39,7 @@ npm run db:seed          # demo data; `npm run db:seed -- --reset` wipes and res
 - Payment webhooks must be idempotent (`payment_events.event_id` unique).
 - Keep the Worker bundle small and CPU light (free plan: 10 ms CPU per request). No heavy libraries in `apps/api`.
 - Cache public GET endpoints (movies, shows list) with `Cache-Control` and Next.js ISR.
+- The live site and local dev currently share ONE Neon database: never run `db:seed -- --reset` without asking.
 - Never commit secrets. Use `.dev.vars` (api), `.env.local` (web) and `.env` (db). All are gitignored.
 - Auth: `c.get("userId")` is set by `readSession` (signature check only). Re-check the session in the DB
   (`loadSessionUser`) before payments or account changes. Login codes show on screen only in development.

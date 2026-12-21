@@ -20,11 +20,21 @@
   "durable_objects": {
     "bindings": [{ "name": "SHOW_SEATS", "class_name": "ShowSeats" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShowSeats"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShowSeats"] }],
 
-  // Enabled once Neon is set up (see SETUP_ACCOUNTS.md, step 2):
-  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<hyperdrive-id>", "localConnectionString": "" }]
+  // Production database access: Hyperdrive "bookit-db" (pooled connections to Neon, free tier).
+  // Local development ignores it and uses DATABASE_URL from .dev.vars.
+  // Query caching is disabled on it: bookings, logins and seats must always be fresh.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "397d1e7387924aff853a7157e2001a50",
+      "localConnectionString": "postgresql://unused:unused@localhost:5432/unused"
+    }
+  ],
 
-  // Enabled when deploying to the subdomain:
-  // "routes": [{ "pattern": "api.bookit.vinaycode.com", "custom_domain": true }]
+  // Only reachable on our own domain (no *.workers.dev or preview URLs).
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "api.bookit.vinaycode.com", "custom_domain": true }]
 }

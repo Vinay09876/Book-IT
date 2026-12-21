@@ -1,6 +1,6 @@
 import type { Db } from "@bookit/db";
 
-type Secrets = "DATABASE_URL" | "AUTH_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "RESEND_API_KEY" | "COOKIE_DOMAIN" | "EMAIL_FROM" | "RAZORPAY_KEY_ID" | "RAZORPAY_KEY_SECRET" | "RAZORPAY_WEBHOOK_SECRET" | "RAZORPAY_API_URL";
+type Secrets = "HYPERDRIVE" | "DATABASE_URL" | "AUTH_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET" | "RESEND_API_KEY" | "COOKIE_DOMAIN" | "EMAIL_FROM" | "RAZORPAY_KEY_ID" | "RAZORPAY_KEY_SECRET" | "RAZORPAY_WEBHOOK_SECRET" | "RAZORPAY_API_URL";
 
 /** Secrets come from .dev.vars locally and `wrangler secret put` in production. */
 export interface Bindings extends Omit<Env, Secrets> {

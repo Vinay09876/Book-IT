@@ -15,7 +15,8 @@
     "migrate": "drizzle-kit migrate",
     "studio": "drizzle-kit studio",
     "seed": "tsx src/seed.ts",
-    "posters": "tsx src/posters.ts"
+    "posters": "tsx src/posters.ts",
+    "extend-shows": "tsx src/extend-shows.ts"
   },
   "dependencies": {
     "@bookit/shared": "^0.0.0",
