@@ -118,7 +118,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [ ] Separate production database (Neon branch) before launch: local dev and the live site share one DB today
 - [ ] Sample showtimes: run `npm run db:extend-shows` every few days until theatres schedule their own (Phase 2)
 - [x] Ticket page with QR code (BOOKIT:<code>) + booking code
-- [ ] Ticket email via Resend (needs Resend account + DNS records)
+- [x] Ticket email via Resend (needs Resend account + DNS records) (QR inline, sent exactly once; refund notice too)
 - [x] My bookings (upcoming / past & refunded)
 - [ ] Cancellation rules (decide policy with theatres first)
 

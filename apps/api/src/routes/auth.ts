@@ -15,6 +15,7 @@ import { schema } from "@bookit/db";
 import {
   OTP_MAX_ATTEMPTS,
   OTP_MAX_PER_HOUR,
+  OTP_MAX_PER_IP_HOUR,
   OTP_MINUTES,
   emailStartSchema,
   emailVerifySchema,
@@ -50,24 +51,35 @@ auth.post("/email/start", withDb, async (c) => {
     .where(and(eq(emailOtps.email, email), gt(emailOtps.createdAt, new Date(now.getTime() - 3_600_000))))) as [{ recent: number }];
   if (recent >= OTP_MAX_PER_HOUR) return c.json({ error: "too_many_requests" }, 429);
 
+  const ip = c.req.header("cf-connecting-ip");
+  const ipHash = ip ? await sha256(`ip:${ip}`) : null;
+  if (ipHash) {
+    await db.delete(emailOtps).where(and(eq(emailOtps.ipHash, ipHash), lt(emailOtps.expiresAt, new Date(now.getTime() - 3_600_000))));
+    const [{ fromIp }] = (await db
+      .select({ fromIp: count() })
+      .from(emailOtps)
+      .where(and(eq(emailOtps.ipHash, ipHash), gt(emailOtps.createdAt, new Date(now.getTime() - 3_600_000))))) as [{ fromIp: number }];
+    if (fromIp >= OTP_MAX_PER_IP_HOUR) return c.json({ error: "too_many_requests" }, 429);
+  }
+
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
   await db.insert(emailOtps).values({
     email,
     codeHash: await codeHash(email, code),
+    ipHash,
     expiresAt: new Date(now.getTime() + OTP_MINUTES * 60_000),
   });
 
-  if (c.env.RESEND_API_KEY) {
-    const sent = await sendLoginCode(c.env, email, code);
-    if (!sent) return c.json({ error: "email_failed" }, 502);
-    return c.json({ ok: true });
-  }
   if (c.env.ENVIRONMENT === "development") {
+    // Development: show the code on screen (never in production), and email it too if configured.
     console.log(`[dev] Login code for ${email}: ${code}`);
-    // No email service yet: show the code on screen, in development only.
+    if (c.env.RESEND_API_KEY && !email.endsWith("@example.com")) await sendLoginCode(c.env, email, code);
     return c.json({ ok: true, devCode: code });
   }
-  return c.json({ error: "email_unavailable" }, 503);
+  if (!c.env.RESEND_API_KEY) return c.json({ error: "email_unavailable" }, 503);
+  const sent = await sendLoginCode(c.env, email, code);
+  if (!sent) return c.json({ error: "email_failed" }, 502);
+  return c.json({ ok: true });
 });
 
 auth.post("/email/verify", withDb, async (c) => {

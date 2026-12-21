@@ -10,7 +10,7 @@ const ERRORS: Record<string, string> = {
   google_cancelled: "Google sign-in was cancelled.",
   google_failed: "Google sign-in didn't work. Please try again, or use your email.",
   invalid_email: "Enter a valid email address.",
-  too_many_requests: "Too many codes asked for this email. Please wait an hour and try again.",
+  too_many_requests: "Too many codes requested. Please wait an hour and try again, or use Google.",
   email_failed: "We couldn't send the email. Please try again in a minute.",
   email_unavailable: "Email sign-in is temporarily unavailable. Please use Google.",
   invalid_code: "Enter the 6-digit code from the email.",

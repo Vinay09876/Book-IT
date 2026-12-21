@@ -1,16 +1,39 @@
 /** Transactional email via Resend's HTTP API (no SDK: keeps the Worker small). */
+import { APP_TIMEZONE, formatPaise, OTP_MINUTES, ticketQrPayload } from "@bookit/shared";
+import { base64, qrPng } from "./qr-png";
 import type { Bindings } from "./types";
-import { OTP_MINUTES } from "@bookit/shared";
 
-async function send(env: Bindings, to: string, subject: string, html: string, text: string) {
+interface Attachment {
+  filename: string;
+  content: string; // base64
+  content_id?: string; // for inline images: <img src="cid:...">
+}
+
+async function send(env: Bindings, to: string, subject: string, html: string, text: string, attachments?: Attachment[]) {
+  const dev = env.ENVIRONMENT === "development";
+  // Test accounts (@example.com) can't receive mail: in development, deliver to Resend's test inbox.
+  if (dev && to.endsWith("@example.com")) to = "delivered@resend.dev";
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: env.EMAIL_FROM ?? "Book It <tickets@vinaycode.com>", to: [to], subject, html, text }),
+    body: JSON.stringify({
+      from: env.EMAIL_FROM ?? "Book It <tickets@vinaycode.com>",
+      to: [to],
+      subject,
+      html,
+      text,
+      ...(attachments ? { attachments } : {}),
+    }),
   });
   if (!res.ok) console.error("Resend failed", res.status, await res.text());
+  else if (dev) console.log(`[dev] email sent to ${to}: ${subject}`);
   return res.ok;
 }
+
+export const emailConfigured = (env: Bindings) => !!env.RESEND_API_KEY;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const LOGO = `<p style="font-size:20px;font-weight:700;margin:0 0 16px;color:#fff">Book<span style="color:#5b8cff">It</span></p>`;
 
 export function sendLoginCode(env: Bindings, to: string, code: string) {
   return send(
@@ -18,11 +41,94 @@ export function sendLoginCode(env: Bindings, to: string, code: string) {
     to,
     `${code} is your Book It login code`,
     `<div style="font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">
-      <p style="font-size:20px;font-weight:700;margin:0 0 16px">Book<span style="color:#5b8cff">It</span></p>
+      ${LOGO}
       <p style="margin:0 0 8px">Your login code is</p>
       <p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:0 0 16px;color:#fff">${code}</p>
       <p style="margin:0;color:#9aa8c4;font-size:13px">It expires in ${OTP_MINUTES} minutes. If you didn't try to sign in, ignore this email.</p>
     </div>`,
     `Your Book It login code is ${code}. It expires in ${OTP_MINUTES} minutes.`,
   );
+}
+
+export interface TicketEmail {
+  to: string;
+  name: string | null;
+  bookingUrl: string;
+  ticketCode: string;
+  movieTitle: string;
+  certificate: string | null;
+  language: string;
+  format: string;
+  startsAt: Date;
+  theatreName: string;
+  theatreAddress: string;
+  screenName: string;
+  seatIds: string[];
+  ticketAmountPaise: number;
+  convenienceFeePaise: number;
+  totalPaise: number;
+}
+
+const when = (d: Date) =>
+  new Intl.DateTimeFormat("en-IN", {
+    timeZone: APP_TIMEZONE,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(d);
+
+/** "Your tickets" email: details, inline QR code, and a link to the ticket page. */
+export async function sendTicket(env: Bindings, t: TicketEmail) {
+  const qr = base64(await qrPng(ticketQrPayload(t.ticketCode)));
+  const seats = [...t.seatIds].sort().join(", ");
+  const row = (label: string, value: string) =>
+    `<tr><td style="padding:4px 0;color:#9aa8c4;font-size:13px;vertical-align:top;width:110px">${label}</td><td style="padding:4px 0;color:#fff;font-size:14px">${value}</td></tr>`;
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:460px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">
+    ${LOGO}
+    <p style="margin:0 0 4px;color:#9aa8c4;font-size:13px">Booking confirmed${t.name ? ` for ${esc(t.name)}` : ""}</p>
+    <p style="margin:0 0 4px;font-size:22px;font-weight:700;color:#fff">${esc(t.movieTitle)}</p>
+    <p style="margin:0 0 20px;color:#c9d3e6;font-size:13px">${[t.certificate, t.language, t.format].filter(Boolean).map((x) => esc(x!)).join(" · ")}</p>
+    <div style="background:#fff;border-radius:12px;padding:12px;text-align:center;margin:0 0 8px">
+      <img src="cid:ticket-qr" width="220" height="220" alt="Ticket QR code ${t.ticketCode}" style="display:block;margin:auto" />
+    </div>
+    <p style="margin:0 0 20px;text-align:center;font-size:20px;font-weight:700;letter-spacing:4px;color:#fff">${t.ticketCode}</p>
+    <table style="width:100%;border-collapse:collapse;margin:0 0 16px">
+      ${row("When", esc(when(t.startsAt)))}
+      ${row("Theatre", `${esc(t.theatreName)}<br><span style="color:#9aa8c4;font-size:13px">${esc(t.theatreAddress)}</span>`)}
+      ${row("Screen", esc(t.screenName))}
+      ${row("Seats", `${esc(seats)} (${t.seatIds.length})`)}
+      ${row("Tickets", formatPaise(t.ticketAmountPaise))}
+      ${row("Convenience fee", formatPaise(t.convenienceFeePaise))}
+      ${row("Total paid", `<b>${formatPaise(t.totalPaise)}</b>`)}
+    </table>
+    <a href="${t.bookingUrl}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">View ticket</a>
+    <p style="margin:16px 0 0;color:#9aa8c4;font-size:12px">Show this QR code at the theatre entrance. Please arrive 15 minutes early.</p>
+  </div>`;
+  const text = [
+    `Booking confirmed: ${t.movieTitle}`,
+    `Ticket code: ${t.ticketCode}`,
+    `When: ${when(t.startsAt)}`,
+    `Theatre: ${t.theatreName}, ${t.theatreAddress} (${t.screenName})`,
+    `Seats: ${seats}`,
+    `Total paid: ${formatPaise(t.totalPaise)}`,
+    `View ticket: ${t.bookingUrl}`,
+  ].join("\n");
+  return send(env, t.to, `Your tickets: ${t.movieTitle}, ${when(t.startsAt)}`, html, text, [
+    { filename: "ticket-qr.png", content: qr, content_id: "ticket-qr" },
+  ]);
+}
+
+/** Seats couldn't be given after payment: tell the customer the money is on its way back. */
+export function sendRefundNotice(env: Bindings, to: string, movieTitle: string, totalPaise: number, bookingUrl: string) {
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:460px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">
+    ${LOGO}
+    <p style="margin:0 0 8px;font-size:18px;font-weight:700;color:#fff">Your payment is being refunded</p>
+    <p style="margin:0 0 16px;color:#c9d3e6;font-size:14px">The seats you picked for <b>${esc(movieTitle)}</b> were taken before your payment finished, so we couldn't confirm the booking. We've started a full refund of <b>${formatPaise(totalPaise)}</b>. It usually reaches your account in 5–7 working days.</p>
+    <a href="${bookingUrl}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">View booking</a>
+  </div>`;
+  const text = `Your payment of ${formatPaise(totalPaise)} for ${movieTitle} is being refunded: the seats were taken before the payment finished. Refunds usually take 5–7 working days. ${bookingUrl}`;
+  return send(env, to, `Refund started: ${movieTitle}`, html, text);
 }

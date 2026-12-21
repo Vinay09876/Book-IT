@@ -29,6 +29,7 @@ import {
   verifyPaymentSignature,
   verifyWebhookSignature,
 } from "../razorpay";
+import { emailConfigured, sendRefundNotice, sendTicket } from "../email";
 import { seatsFor } from "../seats";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
@@ -139,6 +140,7 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
       .update(s.bookings)
       .set({ status: refunded ? "refunded" : "failed", paymentId, cancelledAt: new Date() })
       .where(eq(s.bookings.id, b.id));
+    if (refunded) await emailRefund(c, db, b.id);
     return { status: refunded ? "refunded" : "failed", reason };
   };
 
@@ -149,6 +151,7 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
   // 2. Database: booked_seats has a unique (show, seat) key, the final guard against double selling.
   const show = await loadShow(db, b.showId);
   const types = show ? layoutSeatTypes(show.screen.layout) : new Map<string, string>();
+  let confirmedNow = false;
   try {
     await db.transaction(async (tx) => {
       const [locked] = await tx.select({ status: s.bookings.status }).from(s.bookings).where(eq(s.bookings.id, b.id)).for("update");
@@ -163,6 +166,7 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
         .update(s.bookings)
         .set({ status: "confirmed", paymentId, ticketCode: ticketCode(), confirmedAt: new Date() })
         .where(eq(s.bookings.id, b.id));
+      confirmedNow = true;
     });
   } catch (e) {
     if ((e as { code?: string }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505") {
@@ -171,7 +175,85 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
     }
     throw e;
   }
+  // Only the path that actually confirmed it sends the ticket, so it goes out exactly once.
+  if (confirmedNow) await emailTicket(c, db, b.id);
   return { status: "confirmed" };
+}
+
+const bookingUrl = (c: Context<AppEnv>, bookingId: string) =>
+  `${c.env.WEB_ORIGINS.split(",")[0]!.trim()}/bookings/${bookingId}`;
+
+/**
+ * Email the ticket. The details are read now (the database connection closes with the
+ * request); the email itself is sent after the response, so payment isn't slowed down.
+ * An email failure never affects the booking: the ticket is always in "My bookings".
+ */
+async function emailTicket(c: Context<AppEnv>, db: Db, bookingId: string) {
+  if (!emailConfigured(c.env)) return;
+  try {
+    const [r] = await db
+      .select({
+        b: s.bookings,
+        user: { email: s.users.email, name: s.users.name },
+        show: { startsAt: s.shows.startsAt, language: s.shows.language, format: s.shows.format },
+        movie: { title: s.movies.title, certificate: s.movies.certificate },
+        theatre: { name: s.theatres.name, address: s.theatres.address },
+        screen: { name: s.screens.name },
+      })
+      .from(s.bookings)
+      .innerJoin(s.users, eq(s.users.id, s.bookings.userId))
+      .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
+      .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+      .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+      .innerJoin(s.screens, eq(s.screens.id, s.shows.screenId))
+      .where(eq(s.bookings.id, bookingId))
+      .limit(1);
+    if (!r?.b.ticketCode) return;
+    c.executionCtx.waitUntil(
+      sendTicket(c.env, {
+        to: r.user.email,
+        name: r.user.name,
+        bookingUrl: bookingUrl(c, bookingId),
+        ticketCode: r.b.ticketCode,
+        movieTitle: r.movie.title,
+        certificate: r.movie.certificate,
+        language: r.show.language,
+        format: r.show.format,
+        startsAt: r.show.startsAt,
+        theatreName: r.theatre.name,
+        theatreAddress: r.theatre.address,
+        screenName: r.screen.name,
+        seatIds: r.b.seatIds,
+        ticketAmountPaise: r.b.ticketAmountPaise,
+        convenienceFeePaise: r.b.convenienceFeePaise,
+        totalPaise: r.b.totalPaise,
+      }).catch((e) => console.error("Ticket email failed", bookingId, e)),
+    );
+  } catch (e) {
+    console.error("Ticket email: could not load booking", bookingId, e);
+  }
+}
+
+async function emailRefund(c: Context<AppEnv>, db: Db, bookingId: string) {
+  if (!emailConfigured(c.env)) return;
+  try {
+    const [r] = await db
+      .select({ email: s.users.email, title: s.movies.title, totalPaise: s.bookings.totalPaise })
+      .from(s.bookings)
+      .innerJoin(s.users, eq(s.users.id, s.bookings.userId))
+      .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
+      .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+      .where(eq(s.bookings.id, bookingId))
+      .limit(1);
+    if (!r) return;
+    c.executionCtx.waitUntil(
+      sendRefundNotice(c.env, r.email, r.title, r.totalPaise, bookingUrl(c, bookingId)).catch((e) =>
+        console.error("Refund email failed", bookingId, e),
+      ),
+    );
+  } catch (e) {
+    console.error("Refund email: could not load booking", bookingId, e);
+  }
 }
 
 bookings.post("/bookings/:id/verify", withDb, async (c) => {

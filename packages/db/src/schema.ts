@@ -91,10 +91,12 @@ export const emailOtps = pgTable(
     email: text().notNull(),
     codeHash: text().notNull(),
     attempts: integer().notNull().default(0),
+    /** sha256 of the requester's IP, to limit how many codes one network can request. */
+    ipHash: text(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("email_otps_email_idx").on(sql`lower(${t.email})`)],
+  (t) => [index("email_otps_email_idx").on(sql`lower(${t.email})`), index("email_otps_ip_idx").on(t.ipHash, t.createdAt)],
 );
 
 // ---------- places ----------

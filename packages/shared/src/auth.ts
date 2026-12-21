@@ -5,6 +5,8 @@ import type { UserRole } from "./constants";
 export const SESSION_DAYS = 30;
 /** Email login codes: validity and limits. */
 export const OTP_MINUTES = 10;
+/** Login codes one IP address may request per hour (stops one machine spamming many inboxes). */
+export const OTP_MAX_PER_IP_HOUR = 20;
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_MAX_PER_HOUR = 5;
 
