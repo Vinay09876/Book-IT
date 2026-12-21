@@ -12,14 +12,9 @@
  * Theatres are fictional placeholders until real partners are onboarded.
  */
 import { sql } from "drizzle-orm";
-import {
-  fetchIndianFilms,
-  layoutSeatIds,
-  seatLayoutSchema,
-  type SeatLayout,
-  type WikidataFilm,
-} from "@bookit/shared";
+import { fetchIndianFilms, type WikidataFilm } from "@bookit/shared";
 import { EXTRA_MOVIES } from "./catalog-extra";
+import { DEMO_THEATRES, demoScreens } from "./demo-theatres";
 import { createDb } from "./index";
 import { cityValues } from "./india-cities";
 import { posterUrlFor } from "./poster-files";
@@ -50,28 +45,6 @@ function istDate(dayOffset: number, hh: number, mm: number): Date {
     Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + dayOffset, hh, mm) -
       330 * 60_000,
   );
-}
-
-/** Rows of seats with aisles; type chosen by row. */
-function buildLayout(rows: { labels: string; type: string }[], perRow: number, aisles: number[]): SeatLayout {
-  const layout: SeatLayout = {
-    seatTypes: [
-      { key: "classic", label: "Classic" },
-      { key: "premium", label: "Premium" },
-      { key: "recliner", label: "Recliner" },
-    ].filter((t) => rows.some((r) => r.type === t.key)),
-    rows: rows.flatMap((g) =>
-      [...g.labels].map((label) => {
-        const cells: SeatLayout["rows"][number]["cells"] = [];
-        for (let n = 1; n <= perRow; n++) {
-          cells.push({ id: `${label}${n}`, type: g.type });
-          if (aisles.includes(n)) cells.push(null);
-        }
-        return { label, cells };
-      }),
-    ),
-  };
-  return seatLayoutSchema.parse(layout);
 }
 
 type MovieSeed = Omit<typeof s.movies.$inferInsert, "id" | "createdAt" | "updatedAt">;
@@ -163,33 +136,26 @@ async function main() {
   const nowShowing = movieRows.filter((m) => m.status === "now_showing");
 
   const cityRows = await db.insert(s.cities).values(cityValues()).returning();
-  const mumbai = cityRows.find((c) => c.slug === "mumbai");
+  const cityId = new Map(cityRows.map((c) => [c.slug, c.id]));
 
   const theatreRows = await db
     .insert(s.theatres)
-    .values([
-      { cityId: mumbai!.id, name: "Shree Talkies", slug: "shree-talkies-andheri-west", address: "Andheri West, Mumbai", status: "active", convenienceFeePaise: 2000 },
-      { cityId: mumbai!.id, name: "Ratna Cinema", slug: "ratna-cinema-dadar", address: "Dadar, Mumbai", status: "active", convenienceFeePaise: 2000 },
-      { cityId: mumbai!.id, name: "Anand Picture Palace", slug: "anand-picture-palace-borivali", address: "Borivali West, Mumbai", status: "active", convenienceFeePaise: 1500 },
-    ])
+    .values(
+      DEMO_THEATRES.map((t) => ({
+        cityId: cityId.get(t.citySlug)!,
+        name: t.name,
+        slug: t.slug,
+        address: t.address,
+        status: "active" as const,
+        convenienceFeePaise: t.convenienceFeePaise,
+      })),
+    )
     .returning();
-
-  const big = buildLayout(
-    [{ labels: "ABCD", type: "classic" }, { labels: "EFGH", type: "premium" }, { labels: "IJ", type: "recliner" }],
-    14,
-    [4, 10],
-  );
-  const small = buildLayout([{ labels: "ABCDEF", type: "classic" }, { labels: "GH", type: "premium" }], 12, [6]);
   const prices = { classic: 15000, premium: 22000, recliner: 35000 };
 
   const screenRows = await db
     .insert(s.screens)
-    .values(
-      theatreRows.flatMap((t, i) => [
-        { theatreId: t.id, name: "Screen 1", layout: big, capacity: layoutSeatIds(big).length },
-        ...(i < 2 ? [{ theatreId: t.id, name: "Screen 2", layout: small, capacity: layoutSeatIds(small).length }] : []),
-      ]),
-    )
+    .values(theatreRows.flatMap((t) => demoScreens(t.id, DEMO_THEATRES.find((d) => d.slug === t.slug)!.screens)))
     .returning();
 
   // 5 days × 4 slots per screen, rotating through now-showing movies.

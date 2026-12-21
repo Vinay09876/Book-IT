@@ -75,8 +75,8 @@ async function get<T>(path: string): Promise<T | null> {
 
 export async function getCities(): Promise<City[]> {
   "use cache";
-  cacheLife("hours");
-  return (await get<City[]>("/cities?v=2")) ?? [];
+  cacheLife("minutes");
+  return (await get<City[]>("/cities?v=3")) ?? [];
 }
 
 export async function getCity(slug: string): Promise<City | null> {

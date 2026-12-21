@@ -27,8 +27,22 @@ function istDate(dayOffset: number, hh: number, mm: number): Date {
 
 async function main() {
   const movies = await db.select().from(s.movies).where(eq(s.movies.status, "now_showing"));
-  const screens = await db.select().from(s.screens);
+  const screens = await db
+    .select({ id: s.screens.id, theatreId: s.screens.theatreId, state: s.cities.state })
+    .from(s.screens)
+    .innerJoin(s.theatres, eq(s.theatres.id, s.screens.theatreId))
+    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId));
   if (!movies.length || !screens.length) throw new Error("No now-showing movies or screens. Run npm run db:seed first.");
+
+  // In Telugu-speaking states, Telugu films get two slots out of three.
+  const telugu = movies.filter((m) => m.languages.includes("Telugu"));
+  const rest = movies.filter((m) => !m.languages.includes("Telugu"));
+  const teluguMix = telugu.length && rest.length
+    ? Array.from({ length: Math.max(telugu.length, rest.length) * 3 }, (_, i) =>
+        i % 3 === 2 ? rest[Math.floor(i / 3) % rest.length]! : telugu[(i - Math.floor(i / 3)) % telugu.length]!,
+      )
+    : movies;
+  const TELUGU_STATES = new Set(["Andhra Pradesh", "Telangana"]);
 
   const values: (typeof s.shows.$inferInsert)[] = [];
   let k = 0;
@@ -45,14 +59,16 @@ async function main() {
       for (const [hh, mm] of SLOTS) {
         const startsAt = istDate(day, hh, mm);
         if (startsAt.getTime() < Date.now()) continue;
-        const movie = movies[k++ % movies.length]!;
+        const pool = TELUGU_STATES.has(scr.state) ? teluguMix : movies;
+        const movie = pool[k++ % pool.length]!;
+        const language = TELUGU_STATES.has(scr.state) && movie.languages.includes("Telugu") ? "Telugu" : movie.languages[0]!;
         values.push({
           movieId: movie.id,
           screenId: scr.id,
           theatreId: scr.theatreId,
           startsAt,
           endsAt: new Date(startsAt.getTime() + movie.durationMin * 60_000),
-          language: movie.languages[0]!,
+          language,
           format: "2D",
           prices: PRICES,
         });

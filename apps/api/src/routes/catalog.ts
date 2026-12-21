@@ -55,7 +55,7 @@ catalog.get("/cities", async (c) => {
     .where(eq(s.cities.isActive, true))
     .groupBy(s.cities.id)
     .orderBy(asc(s.cities.name));
-  c.header("Cache-Control", cache(3600));
+  c.header("Cache-Control", cache(300)); // short: a city opens as soon as its first theatre joins
   return c.json(rows);
 });
 
