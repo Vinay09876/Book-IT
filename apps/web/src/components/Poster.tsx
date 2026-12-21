@@ -19,7 +19,8 @@ export function Poster({
   certificate?: string | null;
   subtitle?: string;
   className?: string;
-  size?: "sm" | "md" | "lg";
+  /** xs: a list thumbnail (just the colours and the initial). */
+  size?: "xs" | "sm" | "md" | "lg";
 }) {
   const p = posterPalette(slug);
   const initial = title.replace(/[^A-Za-z0-9]/g, "").charAt(0).toUpperCase() || "B";
@@ -30,7 +31,15 @@ export function Poster({
       className={`relative aspect-[2/3] overflow-hidden rounded-xl ring-1 ring-white/5 ${className}`}
       style={{ background: p.bg }}
     >
-      {posterUrl ? (
+      {!posterUrl && size === "xs" ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center font-display text-lg font-bold"
+          style={{ color: p.accent }}
+        >
+          {initial}
+        </span>
+      ) : posterUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- posters come from R2; image optimisation comes later
         <img src={posterUrl} alt={`${title} poster`} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
       ) : (
@@ -65,7 +74,7 @@ export function Poster({
           </div>
         </>
       )}
-      {certificate && (
+      {certificate && size !== "xs" && (
         <span className="absolute top-2 left-5 rounded-md bg-ink/85 px-1.5 py-0.5 text-[11px] font-semibold text-fg2">
           {certificate}
         </span>
