@@ -96,6 +96,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
   (KV page cache, Hyperdrive, custom domains; site marked noindex until launch)
 - [x] City selector (city in the URL, remembered in localStorage)
 - [x] All major Indian cities (~116) with coordinates; "Detect my location" picks the nearest city; cities without theatres show "coming soon" + nearest cities with shows
+- [x] Language chips: city language first, no scroll bar over chips; "You already have tickets" popup on a movie page
 - [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date

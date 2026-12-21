@@ -37,3 +37,20 @@ function withDistance(lat: number, lng: number, cities: City[]) {
     .map((city) => ({ city, km: distanceKm(lat, lng, city.lat!, city.lng!) }))
     .sort((a, b) => a.km - b.km);
 }
+
+/** Main film language by state, so its movies are offered first. Hindi markets are ordered by count. */
+const STATE_LANGUAGE: Record<string, string> = {
+  "Andhra Pradesh": "Telugu",
+  Telangana: "Telugu",
+  "Tamil Nadu": "Tamil",
+  Puducherry: "Tamil",
+  Karnataka: "Kannada",
+  Kerala: "Malayalam",
+  "West Bengal": "Bengali",
+  Gujarat: "Gujarati",
+  Odisha: "Odia",
+  Punjab: "Punjabi",
+  Assam: "Assamese",
+};
+
+export const localLanguage = (state: string): string | undefined => STATE_LANGUAGE[state];

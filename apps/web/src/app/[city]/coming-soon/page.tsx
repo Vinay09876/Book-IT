@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { MovieBrowser, MovieGridSkeleton } from "@/components/MovieBrowser";
 import { getCity, getMovies } from "@/lib/api";
+import { localLanguage } from "@/lib/cities";
 import { dateParts } from "@/lib/format";
 
 type Props = PageProps<"/[city]/coming-soon">;
@@ -27,7 +28,7 @@ export default function ComingSoonPage(props: Props) {
 
 async function ComingSoonList({ params }: { params: Props["params"] }) {
   const { city: slug } = await params;
-  const { comingSoon } = await getMovies(slug);
+  const [{ comingSoon }, city] = await Promise.all([getMovies(slug), getCity(slug)]);
   if (comingSoon.length === 0) {
     return <p className="rounded-xl border border-edge bg-panel p-5 text-fg2">No upcoming releases announced yet.</p>;
   }
@@ -35,6 +36,7 @@ async function ComingSoonList({ params }: { params: Props["params"] }) {
     <MovieBrowser
       movies={comingSoon}
       citySlug={slug}
+      localLanguage={city ? localLanguage(city.state) : undefined}
       captions={Object.fromEntries(
         comingSoon.map((m) => {
           const d = m.releaseDate ? dateParts(m.releaseDate) : null;

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { formatPaise } from "@bookit/shared";
+import { AlreadyBooked } from "@/components/AlreadyBooked";
 import { Poster } from "@/components/Poster";
 import { getCity, getMovie, getShowtimes, type Movie } from "@/lib/api";
 import { dateParts, formatDuration, formatTime, posterPalette } from "@/lib/format";
@@ -35,6 +36,7 @@ async function MovieContent({ params, searchParams }: Pick<Props, "params" | "se
   return (
     <main className="flex w-full flex-col">
       <MovieHero movie={movie} />
+      <AlreadyBooked movieSlug={movie.slug} movieTitle={movie.title} />
       <Suspense fallback={<ShowtimesSkeleton />}>
         <ShowtimesSection movie={movie} citySlug={city.slug} cityName={city.name} searchParams={searchParams} />
       </Suspense>

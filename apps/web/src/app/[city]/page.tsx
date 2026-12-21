@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { MovieBrowser, MovieGridSkeleton } from "@/components/MovieBrowser";
 import { Poster } from "@/components/Poster";
 import { getCities, getCity, getMovies, type City, type MovieCard } from "@/lib/api";
-import { nearestOpenCities } from "@/lib/cities";
+import { localLanguage, nearestOpenCities } from "@/lib/cities";
 import { formatDuration, posterPalette } from "@/lib/format";
 
 export async function generateMetadata(props: PageProps<"/[city]">): Promise<Metadata> {
@@ -34,11 +34,11 @@ async function CityHomeContent({ params }: { params: PageProps<"/[city]">["param
       {spotlight && <Spotlight movie={spotlight} citySlug={city.slug} />}
 
       <section className="flex flex-col gap-4" aria-labelledby="now-showing">
-        <div className="flex items-baseline justify-between gap-4">
+        <div className="flex items-end justify-between gap-4">
           <h1 id="now-showing" className="font-display text-2xl font-semibold text-white">
             Now showing in {city.name}
           </h1>
-          <span className="text-sm text-muted">{nowShowing.length} movies</span>
+          <span className="shrink-0 pb-1 text-sm whitespace-nowrap text-muted">{nowShowing.length} movies</span>
         </div>
         {nowShowing.length === 0 ? (
           <p className="rounded-xl border border-edge bg-panel p-5 text-fg2">
@@ -49,7 +49,7 @@ async function CityHomeContent({ params }: { params: PageProps<"/[city]">["param
             .
           </p>
         ) : (
-          <MovieBrowser movies={nowShowing} citySlug={city.slug} />
+          <MovieBrowser movies={nowShowing} citySlug={city.slug} localLanguage={localLanguage(city.state)} />
         )}
       </section>
     </main>
