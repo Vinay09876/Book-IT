@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { LoginForm } from "./LoginForm";
 
@@ -16,6 +17,17 @@ export default function LoginPage() {
       <Suspense fallback={<div className="h-72 animate-pulse rounded-2xl bg-panel" />}>
         <LoginForm />
       </Suspense>
+      <p className="text-sm text-muted">
+        By continuing, you agree to our{" "}
+        <Link href="/terms" className="text-accent-soft underline">
+          Terms &amp; Conditions
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="text-accent-soft underline">
+          Privacy Policy
+        </Link>
+        .
+      </p>
     </main>
   );
 }
