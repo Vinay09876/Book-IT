@@ -61,7 +61,8 @@ catalog.get("/cities", async (c) => {
 
 /**
  * GET /movies?city=mumbai
- * nowShowing = movies with upcoming shows at active theatres in that city.
+ * nowShowing = movies with upcoming shows at active theatres in that city (including coming-soon
+ * films open for advance booking); comingSoon = the other coming-soon films.
  */
 catalog.get("/movies", async (c) => {
   const city = c.req.query("city");
@@ -92,8 +93,12 @@ catalog.get("/movies", async (c) => {
     .limit(20);
 
   // Both queries go out together over the one connection.
-  const [nowShowing, comingSoon] = await Promise.all([nowShowingQuery, comingSoonQuery]);
+  const [nowShowing, upcoming] = await Promise.all([nowShowingQuery, comingSoonQuery]);
   nowShowing.sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""));
+  // A coming-soon film that already has shows here (advance booking) is bookable: list it under
+  // Now showing only.
+  const showing = new Set(nowShowing.map((m) => m.id));
+  const comingSoon = upcoming.filter((m) => !showing.has(m.id));
 
   c.header("Cache-Control", cache(60));
   return c.json({ nowShowing, comingSoon });
