@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { setSeatBackHandler } from "./seat-back";
 import { useRouter } from "next/navigation";
 import { loginHref } from "@/lib/session";
 import { loadRazorpay, openRazorpay, type RazorpaySuccess } from "@/lib/razorpay";
@@ -146,7 +147,8 @@ export function SeatPicker({
   }, [refresh]);
 
   const toggle = (id: string) => {
-    if (hold) return; // selection is locked while holding
+    if (paying) return; // locked while the payment window is open
+    if (hold) unhold(); // tapping a seat after Continue means "change my seats"
     setMessage(null);
     setPicked((p) => {
       if (p.includes(id)) return p.filter((x) => x !== id);
@@ -211,8 +213,56 @@ export function SeatPicker({
 
   const [paying, setPaying] = useState(false);
 
+  /** Give the held seats back (in the background) and return to choosing seats; the selection stays. */
+  const unhold = useCallback(() => {
+    setHold((h) => {
+      if (h) void fetch(`${apiUrl}/shows/${showId}/hold/${h.holdId}`, { method: "DELETE", credentials: "include" }).catch(() => {});
+      return null;
+    });
+    setTimeout(() => void refresh(), 300);
+  }, [apiUrl, showId, refresh]);
+
+  // Back (phone button or header arrow) while seats are held returns to choosing seats instead of
+  // leaving: holding adds one history entry, and going back from it releases the hold.
+  const pushed = useRef(false);
+  const payingRef = useRef(false);
+  useEffect(() => {
+    payingRef.current = paying;
+  }, [paying]);
+  useEffect(() => {
+    if (hold && !pushed.current) {
+      pushed.current = true;
+      window.history.pushState(null, "", window.location.href);
+    } else if (!hold && pushed.current) {
+      pushed.current = false; // hold ended another way: drop the extra entry
+      window.history.back();
+    }
+  }, [hold]);
+  useEffect(() => {
+    const onPop = () => {
+      if (!pushed.current) return;
+      if (payingRef.current) {
+        window.history.pushState(null, "", window.location.href); // never drop seats mid-payment
+        return;
+      }
+      pushed.current = false;
+      unhold();
+    };
+    window.addEventListener("popstate", onPop);
+    setSeatBackHandler(() => {
+      if (!pushed.current || payingRef.current) return payingRef.current;
+      window.history.back();
+      return true;
+    });
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      setSeatBackHandler(null);
+    };
+  }, [unhold]);
+
   /** Payment done: reset this page and open the ticket in its place, so Back skips the paid seat page. */
   const openBooking = (bookingId: string) => {
+    pushed.current = false; // the ticket replaces this page; keep history as it is
     setHold(null);
     setPicked([]);
     setPaying(false);
@@ -372,7 +422,7 @@ export function SeatPicker({
                           key={cell.id}
                           type="button"
                           onClick={() => toggle(cell.id)}
-                          disabled={unavailable || (!!hold && !isPicked)}
+                          disabled={unavailable || paying}
                           aria-pressed={isPicked}
                           aria-label={`Row ${row.label} seat ${num}, ${typeLabel.get(cell.type) ?? cell.type}${unavailable ? ", unavailable" : ""}`}
                           className={`relative h-7 w-6 rounded-t-lg rounded-b-sm text-[9px] font-semibold transition-colors sm:h-8 sm:w-7 sm:text-[10px] ${
