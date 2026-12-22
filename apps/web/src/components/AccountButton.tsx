@@ -69,6 +69,16 @@ export function AccountButton() {
           >
             My bookings
           </Link>
+          {(user.role === "partner" || user.role === "admin") && (
+            <Link href="/partner" role="menuitem" onClick={() => setOpen(false)} className="flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-fg hover:bg-raised">
+              Partner Panel
+            </Link>
+          )}
+          {user.role === "admin" && (
+            <Link href="/admin" role="menuitem" onClick={() => setOpen(false)} className="flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-fg hover:bg-raised">
+              Admin
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

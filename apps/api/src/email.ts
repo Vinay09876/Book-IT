@@ -132,3 +132,35 @@ export function sendRefundNotice(env: Bindings, to: string, movieTitle: string, 
   const text = `Your payment of ${formatPaise(totalPaise)} for ${movieTitle} is being refunded: the seats were taken before the payment finished. Refunds usually take 5–7 working days. ${bookingUrl}`;
   return send(env, to, `Refund started: ${movieTitle}`, html, text);
 }
+
+/** Tell a theatre owner their theatre was approved (it can sell tickets) or suspended. */
+export function sendTheatreStatus(
+  env: Bindings,
+  to: string,
+  theatreName: string,
+  status: "active" | "suspended" | "rejected",
+  panelUrl: string,
+) {
+  if (!emailConfigured(env)) return Promise.resolve(false);
+  const name = esc(theatreName);
+  const { subject, body } = {
+    active: {
+      subject: `${theatreName} is approved on Book It`,
+      body: `Good news: <b>${name}</b> is approved. Add your screens and schedule shows in the Partner Panel, and they will go on sale right away.`,
+    },
+    suspended: {
+      subject: `${theatreName} is paused on Book It`,
+      body: `<b>${name}</b> has been paused, so its shows aren't on sale. Please contact Book It support for details.`,
+    },
+    rejected: {
+      subject: `Your Book It application for ${theatreName}`,
+      body: `We couldn't approve <b>${name}</b> yet. Please contact Book It support and we'll tell you what's needed.`,
+    },
+  }[status];
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:460px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">
+    ${LOGO}
+    <p style="margin:0 0 16px;color:#c9d3e6;font-size:14px">${body}</p>
+    <a href="${panelUrl}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">Open the Partner Panel</a>
+  </div>`;
+  return send(env, to, subject, html, `${subject}. Partner Panel: ${panelUrl}`);
+}

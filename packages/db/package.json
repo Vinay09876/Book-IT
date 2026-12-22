@@ -19,7 +19,8 @@
     "extend-shows": "tsx src/extend-shows.ts",
     "cities": "tsx src/cities.ts",
     "demo-theatres": "tsx src/add-demo-theatres.ts",
-    "synopses": "tsx src/synopses.ts"
+    "synopses": "tsx src/synopses.ts",
+    "make-admin": "tsx src/make-admin.ts"
   },
   "dependencies": {
     "@bookit/shared": "^0.0.0",

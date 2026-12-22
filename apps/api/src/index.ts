@@ -4,7 +4,9 @@ import { cache } from "hono/cache";
 import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
 import { cleanup } from "./cleanup";
 import { withDb } from "./db";
+import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
+import { partner } from "./routes/partner";
 import { bookings } from "./routes/bookings";
 import { seatsFor } from "./seats";
 import { catalog, loadShow } from "./routes/catalog";
@@ -94,6 +96,8 @@ app.delete("/shows/:showId/hold/:holdId", async (c) => {
 
 // ---------- bookings & payments ----------
 app.route("/", bookings);
+app.route("/partner", partner);
+app.route("/admin", admin);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {

@@ -22,6 +22,7 @@
     "db:cities": "npm run cities -w @bookit/db",
     "db:demo-theatres": "npm run demo-theatres -w @bookit/db",
     "db:synopses": "npm run synopses -w @bookit/db --",
+    "db:make-admin": "npm run make-admin -w @bookit/db --",
     "posters": "npm run posters -w @bookit/db"
   },
   "engines": {

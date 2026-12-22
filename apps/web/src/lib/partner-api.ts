@@ -1,0 +1,50 @@
+"use client";
+/** Browser calls to the partner and admin API (cookies included, JSON in and out). */
+import { API_URL } from "./session";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    public details?: { path?: (string | number)[]; message: string }[],
+  ) {
+    super(code);
+  }
+}
+
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: init.method ?? "GET",
+    credentials: "include",
+    cache: "no-store",
+    headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string; details?: ApiError["details"] };
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `http_${res.status}`, data.details);
+  return data;
+}
+
+/** First validation message per form field, from a 400 response. */
+export function fieldErrors(e: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (e instanceof ApiError) for (const d of e.details ?? []) out[String(d.path?.[0] ?? "_")] ??= d.message;
+  return out;
+}
+
+const MESSAGES: Record<string, string> = {
+  unauthorized: "Please sign in again.",
+  forbidden: "You don’t have access to this.",
+  owner_only: "Only the theatre owner can change this.",
+  not_found: "Not found. It may have been removed.",
+  name_taken: "Another screen in this theatre already has that name.",
+  screen_has_shows: "This screen has shows scheduled, so its seats can’t change. You can still rename it.",
+  city_locked: "An approved theatre can’t move to another city. Please contact support.",
+  too_many_pending: "You already have 3 theatres waiting for approval.",
+  invalid_body: "Please check the highlighted fields.",
+};
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return MESSAGES[e.code] ?? "Something went wrong. Please try again.";
+  return "Couldn’t reach Book It. Check your connection and try again.";
+}

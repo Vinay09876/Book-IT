@@ -127,8 +127,8 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [ ] Cancellation rules (decide policy with theatres first)
 
 ### Phase 2 — Partner panel
-- [ ] Partner sign-up → admin approval
-- [ ] Theatre profile, screens, **seat-layout builder**
+- [x] Partner sign-up → admin approval (/partner/apply, /admin; owner emailed on approve/reject/pause; fee set on approval)
+- [x] Theatre profile, screens, **seat-layout builder** (/partner/theatre, /partner/screen; seats lock while shows are scheduled)
 - [ ] Admin "Add movie" with Wikidata search + auto-fill (shared/src/wikidata.ts), poster upload to R2
 - [ ] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type
 - [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
