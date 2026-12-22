@@ -211,6 +211,22 @@ export function SeatPicker({
 
   const [paying, setPaying] = useState(false);
 
+  /** Payment done: reset this page and open the ticket in its place, so Back skips the paid seat page. */
+  const openBooking = (bookingId: string) => {
+    setHold(null);
+    setPicked([]);
+    setPaying(false);
+    setMessage(null);
+    router.replace(`/bookings/${bookingId}`);
+  };
+
+  // A phone browser can restore this page from memory after a payment: load it fresh instead.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => e.persisted && location.reload();
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
   async function pay() {
     if (!hold) return;
     setPaying(true);
@@ -262,10 +278,10 @@ export function SeatPicker({
               body: JSON.stringify(resp),
             });
             // Whatever happened (confirmed, or refunded because the seats were lost), the booking page explains it.
-            if (v.ok || v.status === 409) router.push(`/bookings/${data.bookingId}`);
+            if (v.ok || v.status === 409) openBooking(data.bookingId);
             else stop("We couldn't confirm the payment yet. Check My bookings in a minute; if it doesn't appear, the amount is refunded.");
           } catch {
-            router.push(`/bookings/${data.bookingId}`);
+            openBooking(data.bookingId);
           }
         },
         modal: { ondismiss: () => stop("Payment cancelled. Your seats are still held, so you can try again.", "info") },
