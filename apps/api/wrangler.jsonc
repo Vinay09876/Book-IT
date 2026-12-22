@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Hourly database housekeeping (src/cleanup.ts). Cron triggers are free.
+  "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true },
 
   // Production variables. Local overrides go in .dev.vars (gitignored).

@@ -100,6 +100,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] "About the movie" on the movie page (Read more); descriptions auto-filled from Wikipedia with credit (`db:synopses`). TODO: admin panel to write/edit descriptions for films Wikipedia lacks
 - [x] Movie search (header; on phones beside the tabs): title, language or genre; now showing + coming soon in the city; "/" shortcut on desktop
 - [x] About, Contact, Terms, Privacy, Refund & Cancellation pages + footer links (no cancellation policy). TODO: fill the placeholders in apps/web/src/lib/business.ts (must match Razorpay KYC), then have a CA or lawyer review the Terms and Refund policy
+- [x] Razorpay webhook (Test Mode): payment.captured + order.paid to /payments/razorpay/webhook; secret in Cloudflare. TODO at go-live: add the same webhook again in Razorpay **Live Mode**, with the same URL and a new secret
 - [x] Error 1101 (2026-12-21/22): re-building pre-built pages hangs on Workers (Next Cache Components + OpenNext). Pages now render per visit (`await connection()`); only data is cached (15 min). Remove `no_handle_cross_request_promise_resolution` from apps/web/wrangler.jsonc once opennextjs-cloudflare#1550 is fixed.
 - [ ] BEFORE LAUNCH: each page render uses ~15-55 ms CPU, but the Workers free plan limit is 10 ms. It works today, but under real traffic we either move to Workers Paid ($5/month: 30 s CPU, plus 1M KV writes) or make the website static (pages served as files, data loaded from the API). Decide before launch.
 - [ ] IMPORTANT before launch: the web page cache (Workers KV) allows only 1,000 saves/day on the free plan. On 2026-12-21, about 12 deploys plus a stress test used them all and deploys failed (code 10048). Options: move the cache to R2 (1M writes/month free, needs a card on file), use longer cacheLife so fewer saves happen, or deploy less often. Pending: deploy the revert of the "factual summary" (commit 2a9149d) after the daily reset (05:30 IST).
@@ -117,7 +118,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Per-IP rate limit on login codes: 5 per email + 20 per IP per hour
 - [x] Checkout with Razorpay (order → Checkout popup → signature verify; webhook backup; auto-refund if seats lost)
 - [ ] Razorpay test keys in `.dev.vars`, then a real test payment in the browser
-- [ ] Expire stale pending bookings in bulk (today: shown as expired when read)
+- [x] Expire stale pending bookings: hourly cron (apps/api/src/cleanup.ts), plus deleting old login codes and sessions
 - [ ] Separate production database (Neon branch) before launch: local dev and the live site share one DB today
 - [ ] Sample showtimes: run `npm run db:extend-shows` every few days until theatres schedule their own (Phase 2)
 - [x] Ticket page with QR code (BOOKIT:<code>) + booking code

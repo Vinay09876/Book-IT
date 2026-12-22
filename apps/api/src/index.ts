@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { cache } from "hono/cache";
 import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
+import { cleanup } from "./cleanup";
 import { withDb } from "./db";
 import { auth } from "./routes/auth";
 import { bookings } from "./routes/bookings";
@@ -100,4 +101,10 @@ app.onError((err, c) => {
   return c.json({ error: "internal_error" }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** Hourly cron (wrangler.jsonc "triggers"): database housekeeping. */
+  scheduled(_event, env, ctx) {
+    ctx.waitUntil(cleanup(env));
+  },
+} satisfies ExportedHandler<Bindings>;
