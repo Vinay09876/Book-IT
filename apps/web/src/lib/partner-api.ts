@@ -42,6 +42,8 @@ const MESSAGES: Record<string, string> = {
   city_locked: "An approved theatre can’t move to another city. Please contact support.",
   too_many_pending: "You already have 3 theatres waiting for approval.",
   invalid_body: "Please check the highlighted fields.",
+  show_has_bookings: "Customers have already booked this show, so it can’t be cancelled here. Please contact Book It support.",
+  show_started: "This show has already started.",
 };
 
 export function errorMessage(e: unknown): string {

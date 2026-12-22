@@ -225,7 +225,8 @@ export const shows = pgTable(
   (t) => [
     index("shows_movie_time_idx").on(t.movieId, t.startsAt),
     index("shows_theatre_time_idx").on(t.theatreId, t.startsAt),
-    uniqueIndex("shows_screen_start_uq").on(t.screenId, t.startsAt),
+    // One scheduled show per screen and start time (a cancelled show's slot can be used again).
+    uniqueIndex("shows_screen_start_uq").on(t.screenId, t.startsAt).where(sql`${t.status} = 'scheduled'`),
     check("shows_time_order_ck", sql`${t.endsAt} > ${t.startsAt}`),
   ],
 );

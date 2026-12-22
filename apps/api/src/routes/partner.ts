@@ -10,11 +10,26 @@
  *   POST /partner/theatres/:id/screens      add a screen with its seat layout (owner)
  *   GET  /partner/screens/:id               a screen with its layout
  *   PUT  /partner/screens/:id               rename / change layout (owner; layout locked while shows are scheduled)
+ *   GET  /partner/movies                    movies a theatre can schedule
+ *   GET  /partner/theatres/:id/shows        the schedule (?from=YYYY-MM-DD&days=7, India dates)
+ *   POST /partner/theatres/:id/shows        schedule one movie on one screen for dates × times (owner)
+ *   POST /partner/shows/:id/cancel          cancel a show nobody has booked yet (owner)
  */
 import { Hono, type Context } from "hono";
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, lt } from "drizzle-orm";
 import { schema as s } from "@bookit/db";
-import { layoutSeatIds, screenSchema, theatreProfileSchema, type PartnerTheatre } from "@bookit/shared";
+import {
+  layoutSeatIds,
+  scheduleShowsSchema,
+  screenSchema,
+  SCHEDULE_DAYS_AHEAD,
+  SHOW_GAP_MIN,
+  theatreProfileSchema,
+  type PartnerShow,
+  type PartnerTheatre,
+  type ScheduleResult,
+  type SchedulableMovie,
+} from "@bookit/shared";
 import { withDb, type Db } from "../db";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
@@ -246,5 +261,214 @@ partner.put("/screens/:id", async (c) => {
     .update(s.screens)
     .set({ name, layout, capacity: layoutSeatIds(layout).length, updatedAt: new Date() })
     .where(eq(s.screens.id, screen.id));
+  return c.json({ ok: true });
+});
+
+// ---------- movies & shows ----------
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+/** Booking closes when a show starts, so a new show must start a little after now. */
+const MIN_LEAD_MIN = 15;
+/** A wall-clock date and time in India as a UTC Date. */
+const istToUtc = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
+const istToday = () => new Date(Date.now() + 330 * MIN).toISOString().slice(0, 10);
+
+partner.get("/movies", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const rows = await c
+    .get("db")
+    .select({
+      id: s.movies.id,
+      title: s.movies.title,
+      languages: s.movies.languages,
+      durationMin: s.movies.durationMin,
+      certificate: s.movies.certificate,
+      posterUrl: s.movies.posterUrl,
+      status: s.movies.status,
+      releaseDate: s.movies.releaseDate,
+    })
+    .from(s.movies)
+    .where(inArray(s.movies.status, ["now_showing", "coming_soon"]))
+    .orderBy(asc(s.movies.title));
+  return c.json({ movies: rows as SchedulableMovie[] });
+});
+
+partner.get("/theatres/:id/shows", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const theatreId = c.req.param("id");
+  if (!(await memberRole(db, user.id, theatreId))) return c.json({ error: "not_found" }, 404);
+  const fromQ = c.req.query("from");
+  const from = fromQ && /^\d{4}-\d{2}-\d{2}$/.test(fromQ) ? fromQ : istToday();
+  const days = Math.min(31, Math.max(1, Number(c.req.query("days")) || 7));
+  const start = istToUtc(from, "00:00");
+  if (Number.isNaN(start.getTime())) return c.json({ error: "invalid_date" }, 400);
+
+  const rows = await db
+    .select({
+      id: s.shows.id,
+      startsAt: s.shows.startsAt,
+      endsAt: s.shows.endsAt,
+      language: s.shows.language,
+      format: s.shows.format,
+      prices: s.shows.prices,
+      status: s.shows.status,
+      movie: { id: s.movies.id, title: s.movies.title, certificate: s.movies.certificate },
+      screen: { id: s.screens.id, name: s.screens.name, capacity: s.screens.capacity },
+    })
+    .from(s.shows)
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.screens, eq(s.screens.id, s.shows.screenId))
+    .where(and(eq(s.shows.theatreId, theatreId), gte(s.shows.startsAt, start), lt(s.shows.startsAt, new Date(start.getTime() + days * DAY))))
+    .orderBy(asc(s.shows.startsAt), asc(s.screens.name));
+  const sold = rows.length
+    ? await db
+        .select({ showId: s.bookedSeats.showId, n: count() })
+        .from(s.bookedSeats)
+        .where(inArray(s.bookedSeats.showId, rows.map((r) => r.id)))
+        .groupBy(s.bookedSeats.showId)
+    : [];
+  const soldBy = new Map(sold.map((r) => [r.showId, r.n]));
+  const shows: PartnerShow[] = rows.map((r) => ({
+    ...r,
+    startsAt: r.startsAt.toISOString(),
+    endsAt: r.endsAt.toISOString(),
+    sold: soldBy.get(r.id) ?? 0,
+  }));
+  return c.json({ from, days, shows });
+});
+
+partner.post("/theatres/:id/shows", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const theatreId = c.req.param("id");
+  const role = await memberRole(db, user.id, theatreId);
+  if (!role) return c.json({ error: "not_found" }, 404);
+  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
+  const body = scheduleShowsSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  const d = body.data;
+  const bad = (path: (string | number)[], message: string) => c.json({ error: "invalid_body", details: [{ path, message }] }, 400);
+
+  const [screen] = await db
+    .select()
+    .from(s.screens)
+    .where(and(eq(s.screens.id, d.screenId), eq(s.screens.theatreId, theatreId)))
+    .limit(1);
+  if (!screen) return bad(["screenId"], "Choose one of your screens");
+  if (!screen.isActive) return bad(["screenId"], "This screen is switched off");
+  const [movie] = await db.select().from(s.movies).where(eq(s.movies.id, d.movieId)).limit(1);
+  if (!movie || (movie.status !== "now_showing" && movie.status !== "coming_soon")) return bad(["movieId"], "This movie can't be scheduled");
+  if (!movie.languages.includes(d.language)) return bad(["language"], `${movie.title} is available in ${movie.languages.join(", ")}`);
+
+  // A price for every seat type on this screen (and only those).
+  const prices: Record<string, number> = {};
+  for (const t of screen.layout.seatTypes) {
+    const p = d.prices[t.key];
+    if (p === undefined) return bad(["prices", t.key], `Set a price for ${t.label} seats`);
+    prices[t.key] = p;
+  }
+
+  // Every date × time, in India time.
+  const now = Date.now();
+  const lastAllowed = now + SCHEDULE_DAYS_AHEAD * DAY;
+  const wanted = [...new Set(d.dates)]
+    .flatMap((date) => [...new Set(d.times)].map((time) => istToUtc(date, time)))
+    .filter((t) => !Number.isNaN(t.getTime()))
+    .sort((a, b) => a.getTime() - b.getTime());
+  const result: ScheduleResult = { created: 0, skipped: [] };
+  const gap = SHOW_GAP_MIN * MIN;
+  const length = movie.durationMin * MIN;
+
+  // Shows already on this screen around those times.
+  const taken = wanted.length
+    ? (
+        await db
+          .select({ startsAt: s.shows.startsAt, endsAt: s.shows.endsAt, title: s.movies.title })
+          .from(s.shows)
+          .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+          .where(
+            and(
+              eq(s.shows.screenId, screen.id),
+              eq(s.shows.status, "scheduled"),
+              gt(s.shows.endsAt, new Date(wanted[0]!.getTime() - gap)),
+              lt(s.shows.startsAt, new Date(wanted.at(-1)!.getTime() + length + gap)),
+            ),
+          )
+      ).map((r) => ({ start: r.startsAt.getTime(), end: r.endsAt.getTime(), title: r.title }))
+    : [];
+
+  const accepted: { start: number; end: number }[] = [];
+  for (const t of wanted) {
+    const start = t.getTime();
+    const end = start + length;
+    if (start < now + MIN_LEAD_MIN * MIN) {
+      result.skipped.push({ startsAt: t.toISOString(), reason: "past" });
+      continue;
+    }
+    if (start > lastAllowed) {
+      result.skipped.push({ startsAt: t.toISOString(), reason: "too_far" });
+      continue;
+    }
+    // Shows on one screen need the movie's length plus a short gap between them.
+    const clash = [...taken, ...accepted.map((a) => ({ ...a, title: movie.title }))].find((o) => start < o.end + gap && o.start < end + gap);
+    if (clash) {
+      result.skipped.push({ startsAt: t.toISOString(), reason: "clash", clash: { title: clash.title, startsAt: new Date(clash.start).toISOString() } });
+      continue;
+    }
+    accepted.push({ start, end });
+  }
+
+  if (accepted.length) {
+    const inserted = await db
+      .insert(s.shows)
+      .values(
+        accepted.map((a) => ({
+          movieId: movie.id,
+          screenId: screen.id,
+          theatreId,
+          startsAt: new Date(a.start),
+          endsAt: new Date(a.end),
+          language: d.language,
+          format: d.format,
+          prices,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: s.shows.id });
+    result.created = inserted.length;
+  }
+  return c.json(result, result.created ? 201 : 200);
+});
+
+partner.post("/shows/:id/cancel", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const id = c.req.param("id");
+  if (!uuid.test(id)) return c.json({ error: "not_found" }, 404);
+  const [show] = await db.select({ theatreId: s.shows.theatreId, status: s.shows.status, startsAt: s.shows.startsAt }).from(s.shows).where(eq(s.shows.id, id));
+  const role = show ? await memberRole(db, user.id, show.theatreId) : null;
+  if (!show || !role) return c.json({ error: "not_found" }, 404);
+  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
+  if (show.status === "cancelled") return c.json({ ok: true });
+  if (show.startsAt.getTime() <= Date.now()) return c.json({ error: "show_started" }, 409);
+
+  // Cancel only while nobody holds a ticket. The row lock makes a payment being confirmed right
+  // now either finish first (then we see its seats and stop) or see "cancelled" and refund.
+  const HasBookings = class extends Error {};
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(s.shows).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(s.shows.id, id), eq(s.shows.status, "scheduled")));
+      const [n] = await tx.select({ n: count() }).from(s.bookedSeats).where(eq(s.bookedSeats.showId, id));
+      if ((n?.n ?? 0) > 0) throw new HasBookings();
+    });
+  } catch (e) {
+    if (e instanceof HasBookings) return c.json({ error: "show_has_bookings" }, 409);
+    throw e;
+  }
   return c.json({ ok: true });
 });

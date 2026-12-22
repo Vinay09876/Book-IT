@@ -1,11 +1,12 @@
 /**
  * Keep sample showtimes running: adds shows for the next DAYS days where a screen has none.
- * Never deletes anything (safe with real bookings). Until theatres schedule their own shows
- * in the partner panel (Phase 2), run it every few days:
+ * Never deletes anything (safe with real bookings). Only touches the sample theatres in
+ * demo-theatres.ts; real theatres schedule their own shows in the Partner Panel. Run it every few days:
  *
  *   npm run db:extend-shows
  */
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, lt } from "drizzle-orm";
+import { DEMO_THEATRES } from "./demo-theatres";
 import { createDb } from "./index";
 import * as s from "./schema";
 
@@ -31,7 +32,9 @@ async function main() {
     .select({ id: s.screens.id, theatreId: s.screens.theatreId, state: s.cities.state })
     .from(s.screens)
     .innerJoin(s.theatres, eq(s.theatres.id, s.screens.theatreId))
-    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId));
+    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
+    // Only the sample theatres: real theatres schedule their own shows in the Partner Panel.
+    .where(inArray(s.theatres.slug, DEMO_THEATRES.map((t) => t.slug)));
   if (!movies.length || !screens.length) throw new Error("No now-showing movies or screens. Run npm run db:seed first.");
 
   // In Telugu-speaking states, Telugu films get two slots out of three.

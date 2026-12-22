@@ -126,6 +126,8 @@ bookings.post("/bookings", withDb, async (c) => {
 });
 
 // ---------- confirm (shared by /verify and the webhook) ----------
+class ShowCancelled extends Error {}
+
 type ConfirmResult = { status: "confirmed" } | { status: "refunded" | "failed" | "not_found" | "invalid"; reason?: string };
 
 async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, paymentId: string): Promise<ConfirmResult> {
@@ -156,6 +158,10 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
     await db.transaction(async (tx) => {
       const [locked] = await tx.select({ status: s.bookings.status }).from(s.bookings).where(eq(s.bookings.id, b.id)).for("update");
       if (locked?.status === "confirmed") return; // confirmed concurrently by the other path
+      // The theatre may have cancelled the show while this customer was paying. The share lock
+      // makes a cancel wait for us (and us for it), so a ticket is never sold for a cancelled show.
+      const [sh] = await tx.select({ status: s.shows.status }).from(s.shows).where(eq(s.shows.id, b.showId)).for("share");
+      if (sh?.status !== "scheduled") throw new ShowCancelled();
       await tx.insert(s.bookedSeats).values(
         b.seatIds.map((seatId) => {
           const seatType = types.get(seatId) ?? "unknown";
@@ -169,6 +175,7 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
       confirmedNow = true;
     });
   } catch (e) {
+    if (e instanceof ShowCancelled) return lose("show_cancelled");
     if ((e as { code?: string }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505") {
       console.error("Seat already in booked_seats, refunding", b.id);
       return lose("seats_taken");

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { seatLayoutSchema, layoutSeatIds } from "./seat-layout";
+import { SHOW_FORMATS } from "./constants";
 
 /** Indian GSTIN: 2-digit state code, PAN, entity number, Z, check character. */
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -64,3 +65,76 @@ export const SEAT_TYPE_OPTIONS = [
   { key: "recliner", label: "Recliner" },
   { key: "sofa", label: "Sofa" },
 ] as const;
+
+// ---------- show scheduling ----------
+
+/** Minutes kept free between two shows on a screen (cleaning, entry and exit). */
+export const SHOW_GAP_MIN = 15;
+/** Shows can be scheduled this far ahead. */
+export const SCHEDULE_DAYS_AHEAD = 60;
+/** Most shows one "Schedule shows" request may create. */
+export const MAX_SHOWS_PER_REQUEST = 120;
+/** Ticket price limits per seat, in paise (₹10 to ₹5,000). */
+export const MIN_PRICE_PAISE = 1_000;
+export const MAX_PRICE_PAISE = 500_000;
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Pick a date" });
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Enter a time like 18:30" });
+
+/** POST /partner/theatres/:id/shows: one movie on one screen, every date × every time (India time). */
+export const scheduleShowsSchema = z
+  .object({
+    movieId: z.uuid({ error: "Choose a movie" }),
+    screenId: z.uuid({ error: "Choose a screen" }),
+    language: z.string().trim().min(1, { error: "Choose a language" }).max(30),
+    format: z.enum(SHOW_FORMATS),
+    dates: z.array(isoDate).min(1, { error: "Pick at least one date" }).max(SCHEDULE_DAYS_AHEAD),
+    times: z.array(hhmm).min(1, { error: "Add at least one show time" }).max(10),
+    /** seat type -> price in paise; must cover every seat type of the screen. */
+    prices: z.record(
+      z.string(),
+      z
+        .number()
+        .int()
+        .min(MIN_PRICE_PAISE, { error: "At least ₹10" })
+        .max(MAX_PRICE_PAISE, { error: "At most ₹5,000" }),
+    ),
+  })
+  .refine((v) => new Set(v.dates).size * new Set(v.times).size <= MAX_SHOWS_PER_REQUEST, {
+    error: `At most ${MAX_SHOWS_PER_REQUEST} shows at a time. Pick fewer dates or times.`,
+    path: ["dates"],
+  });
+export type ScheduleShowsInput = z.infer<typeof scheduleShowsSchema>;
+
+/** Why a requested show wasn't created. */
+export type SkipReason = "past" | "too_far" | "clash";
+export interface ScheduleResult {
+  created: number;
+  skipped: { startsAt: string; reason: SkipReason; clash?: { title: string; startsAt: string } }[];
+}
+
+/** A movie the theatre can schedule. */
+export interface SchedulableMovie {
+  id: string;
+  title: string;
+  languages: string[];
+  durationMin: number;
+  certificate: string | null;
+  posterUrl: string | null;
+  status: "now_showing" | "coming_soon";
+  releaseDate: string | null;
+}
+
+/** A show in the partner panel's schedule. */
+export interface PartnerShow {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  language: string;
+  format: string;
+  prices: Record<string, number>;
+  status: "scheduled" | "cancelled";
+  movie: { id: string; title: string; certificate: string | null };
+  screen: { id: string; name: string; capacity: number };
+  sold: number;
+}

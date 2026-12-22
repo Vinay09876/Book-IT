@@ -43,6 +43,13 @@
       "when": 1797854710950,
       "tag": "0005_otp_ip_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797928064423,
+      "tag": "0006_show_slot_scheduled_only",
+      "breakpoints": true
     }
   ]
 }

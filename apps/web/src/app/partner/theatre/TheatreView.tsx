@@ -68,6 +68,19 @@ function Theatre({ id }: { id: string }) {
         </p>
       )}
 
+      {theatre.screens.length > 0 && (
+        <Link
+          href={`/partner/shows?theatre=${theatre.id}`}
+          className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-accent/60 bg-panel p-5 hover:border-accent"
+        >
+          <span className="flex flex-col">
+            <span className="font-display text-xl font-semibold text-white">Shows</span>
+            <span className="text-sm text-fg2">See your schedule, add shows and set ticket prices</span>
+          </span>
+          <span className="font-semibold text-accent-soft">Open →</span>
+        </Link>
+      )}
+
       <section className="flex flex-col gap-4" aria-labelledby="screens">
         <div className="flex items-center justify-between gap-4">
           <h2 id="screens" className="font-display text-xl font-semibold text-white">

@@ -130,7 +130,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Partner sign-up → admin approval (/partner/apply, /admin; owner emailed on approve/reject/pause; fee set on approval)
 - [x] Theatre profile, screens, **seat-layout builder** (/partner/theatre, /partner/screen; seats lock while shows are scheduled)
 - [ ] Admin "Add movie" with Wikidata search + auto-fill (shared/src/wikidata.ts), poster upload to R2
-- [ ] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type
+- [x] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type (/partner/shows; clash check with 15-min gap; cancel only unbooked shows; TODO: edit prices, cancel booked show with refunds)
 - [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
 - [ ] QR scanner check-in (works in a phone browser)
 - [ ] Reports: sales by show/day, settlement summary
