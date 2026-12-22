@@ -138,3 +138,77 @@ export interface PartnerShow {
   screen: { id: string; name: string; capacity: number };
   sold: number;
 }
+
+// ---------- sales ----------
+
+/** Sales are grouped by show date (India time); at most this many days per report. */
+export const SALES_MAX_DAYS = 31;
+
+export interface SalesBooking {
+  id: string;
+  ticketCode: string | null;
+  status: "confirmed" | "refunded";
+  channel: "online" | "counter";
+  seats: string[];
+  ticketPaise: number;
+  feePaise: number;
+  confirmedAt: string | null;
+  checkedInAt: string | null;
+  show: { id: string; startsAt: string; movieTitle: string; screenName: string };
+}
+
+export interface SalesShow {
+  id: string;
+  startsAt: string;
+  status: "scheduled" | "cancelled";
+  movieTitle: string;
+  screenName: string;
+  capacity: number;
+  tickets: number;
+  ticketPaise: number;
+  checkedIn: number;
+}
+
+export interface SalesReport {
+  from: string;
+  to: string;
+  totals: {
+    bookings: number;
+    tickets: number;
+    /** Ticket prices: the theatre's share. */
+    ticketPaise: number;
+    /** Convenience fees: Book It's share. */
+    feePaise: number;
+    checkedIn: number;
+    refunded: number;
+  };
+  /** One entry per show date in the range that has shows. */
+  days: { date: string; tickets: number; ticketPaise: number }[];
+  shows: SalesShow[];
+  bookings: SalesBooking[];
+}
+
+// ---------- gate check-in (QR scanner) ----------
+
+/** POST /partner/checkin: the scanned QR text ("BOOKIT:CODE") or a typed ticket code. */
+export const checkinSchema = z.object({ code: z.string().trim().min(4, { error: "Enter the ticket code" }).max(80) });
+
+/** Gates open this long before a show starts. */
+export const CHECKIN_OPENS_MIN = 120;
+
+export interface CheckinTicket {
+  ticketCode: string;
+  seats: string[];
+  /** First name only: enough to greet, no more personal data than needed. */
+  firstName: string | null;
+  movieTitle: string;
+  screenName: string;
+  theatreName: string;
+  startsAt: string;
+}
+
+export type CheckinResult =
+  | { result: "admitted"; ticket: CheckinTicket }
+  | { result: "already"; ticket: CheckinTicket; checkedInAt: string }
+  | { result: "too_early" | "show_over" | "show_cancelled" | "not_paid" | "refunded"; ticket: CheckinTicket }
+  | { result: "not_found" };

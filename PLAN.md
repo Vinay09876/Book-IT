@@ -132,8 +132,8 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [ ] Admin "Add movie" with Wikidata search + auto-fill (shared/src/wikidata.ts), poster upload to R2
 - [x] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type (/partner/shows; clash check with 15-min gap; cancel only unbooked shows; TODO: edit prices, cancel booked show with refunds)
 - [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
-- [ ] QR scanner check-in (works in a phone browser)
-- [ ] Reports: sales by show/day, settlement summary
+- [x] QR scanner check-in (works in a phone browser) (/partner/scan; camera via BarcodeDetector or jsQR, or typed code; one admit per ticket)
+- [x] Reports: sales by show/day (/partner/sales). TODO: settlement/payout summary, daily sales email, staff accounts
 
 ### Phase 3 — Go live
 - [ ] Razorpay KYC → live keys

@@ -69,16 +69,11 @@ function Theatre({ id }: { id: string }) {
       )}
 
       {theatre.screens.length > 0 && (
-        <Link
-          href={`/partner/shows?theatre=${theatre.id}`}
-          className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-accent/60 bg-panel p-5 hover:border-accent"
-        >
-          <span className="flex flex-col">
-            <span className="font-display text-xl font-semibold text-white">Shows</span>
-            <span className="text-sm text-fg2">See your schedule, add shows and set ticket prices</span>
-          </span>
-          <span className="font-semibold text-accent-soft">Open →</span>
-        </Link>
+        <nav aria-label="Manage" className="grid gap-3 sm:grid-cols-3">
+          <Tile href={`/partner/shows?theatre=${theatre.id}`} title="Shows" text="Schedule shows and set prices" />
+          {owner && <Tile href={`/partner/sales?theatre=${theatre.id}`} title="Sales" text="Tickets sold and money collected" />}
+          <Tile href={`/partner/scan?theatre=${theatre.id}`} title="Scan tickets" text="Check customers in at the gate" />
+        </nav>
       )}
 
       <section className="flex flex-col gap-4" aria-labelledby="screens">
@@ -167,6 +162,17 @@ function Theatre({ id }: { id: string }) {
         )}
       </section>
     </>
+  );
+}
+
+function Tile({ href, title, text }: { href: string; title: string; text: string }) {
+  return (
+    <Link href={href} className="flex min-h-24 flex-col justify-center gap-1 rounded-2xl border border-accent/50 bg-panel p-5 hover:border-accent">
+      <span className="flex items-center justify-between font-display text-xl font-semibold text-white">
+        {title} <span className="text-base text-accent-soft">→</span>
+      </span>
+      <span className="text-sm text-fg2">{text}</span>
+    </Link>
   );
 }
 

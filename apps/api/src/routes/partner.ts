@@ -14,19 +14,27 @@
  *   GET  /partner/theatres/:id/shows        the schedule (?from=YYYY-MM-DD&days=7, India dates)
  *   POST /partner/theatres/:id/shows        schedule one movie on one screen for dates × times (owner)
  *   POST /partner/shows/:id/cancel          cancel a show nobody has booked yet (owner)
+ *   GET  /partner/theatres/:id/sales        sales by show date (?from=&to=, India dates) (owner)
+ *   POST /partner/checkin                   scan a ticket at the gate (owner or staff of its theatre)
  */
 import { Hono, type Context } from "hono";
-import { and, asc, count, eq, gt, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt } from "drizzle-orm";
 import { schema as s } from "@bookit/db";
 import {
+  checkinSchema,
+  CHECKIN_OPENS_MIN,
   layoutSeatIds,
+  SALES_MAX_DAYS,
   scheduleShowsSchema,
   screenSchema,
   SCHEDULE_DAYS_AHEAD,
   SHOW_GAP_MIN,
   theatreProfileSchema,
   type PartnerShow,
+  type CheckinResult,
+  type CheckinTicket,
   type PartnerTheatre,
+  type SalesReport,
   type ScheduleResult,
   type SchedulableMovie,
 } from "@bookit/shared";
@@ -471,4 +479,185 @@ partner.post("/shows/:id/cancel", async (c) => {
     throw e;
   }
   return c.json({ ok: true });
+});
+
+// ---------- sales ----------
+partner.get("/theatres/:id/sales", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const theatreId = c.req.param("id");
+  const role = await memberRole(db, user.id, theatreId);
+  if (!role) return c.json({ error: "not_found" }, 404);
+  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
+
+  const ymd = /^\d{4}-\d{2}-\d{2}$/;
+  const today = istToday();
+  const from = ymd.test(c.req.query("from") ?? "") ? c.req.query("from")! : today;
+  const to = ymd.test(c.req.query("to") ?? "") ? c.req.query("to")! : from;
+  const start = istToUtc(from, "00:00");
+  const end = new Date(istToUtc(to, "00:00").getTime() + DAY);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return c.json({ error: "invalid_date" }, 400);
+  if (end.getTime() - start.getTime() > SALES_MAX_DAYS * DAY) return c.json({ error: "range_too_long" }, 400);
+
+  const inRange = and(eq(s.shows.theatreId, theatreId), gte(s.shows.startsAt, start), lt(s.shows.startsAt, end));
+  const [showRows, bookingRows] = await Promise.all([
+    db
+      .select({
+        id: s.shows.id,
+        startsAt: s.shows.startsAt,
+        status: s.shows.status,
+        movieTitle: s.movies.title,
+        screenName: s.screens.name,
+        capacity: s.screens.capacity,
+      })
+      .from(s.shows)
+      .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+      .innerJoin(s.screens, eq(s.screens.id, s.shows.screenId))
+      .where(inRange)
+      .orderBy(asc(s.shows.startsAt), asc(s.screens.name)),
+    db
+      .select({
+        id: s.bookings.id,
+        ticketCode: s.bookings.ticketCode,
+        status: s.bookings.status,
+        channel: s.bookings.channel,
+        seats: s.bookings.seatIds,
+        ticketPaise: s.bookings.ticketAmountPaise,
+        feePaise: s.bookings.convenienceFeePaise,
+        confirmedAt: s.bookings.confirmedAt,
+        checkedInAt: s.bookings.checkedInAt,
+        showId: s.shows.id,
+      })
+      .from(s.bookings)
+      .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
+      .where(and(inRange, inArray(s.bookings.status, ["confirmed", "refunded"])))
+      .orderBy(desc(s.bookings.confirmedAt))
+      .limit(2000),
+  ]);
+
+  const showById = new Map(showRows.map((r) => [r.id, r]));
+  const perShow = new Map<string, { tickets: number; ticketPaise: number; checkedIn: number }>();
+  const report: SalesReport = {
+    from,
+    to,
+    totals: { bookings: 0, tickets: 0, ticketPaise: 0, feePaise: 0, checkedIn: 0, refunded: 0 },
+    days: [],
+    shows: [],
+    bookings: [],
+  };
+  for (const b of bookingRows) {
+    const show = showById.get(b.showId)!;
+    report.bookings.push({
+      id: b.id,
+      ticketCode: b.ticketCode,
+      status: b.status as "confirmed" | "refunded",
+      channel: b.channel,
+      seats: b.seats,
+      ticketPaise: b.ticketPaise,
+      feePaise: b.feePaise,
+      confirmedAt: b.confirmedAt?.toISOString() ?? null,
+      checkedInAt: b.checkedInAt?.toISOString() ?? null,
+      show: { id: show.id, startsAt: show.startsAt.toISOString(), movieTitle: show.movieTitle, screenName: show.screenName },
+    });
+    if (b.status !== "confirmed") {
+      report.totals.refunded++;
+      continue;
+    }
+    const n = b.seats.length;
+    const t = report.totals;
+    t.bookings++;
+    t.tickets += n;
+    t.ticketPaise += b.ticketPaise;
+    t.feePaise += b.feePaise;
+    if (b.checkedInAt) t.checkedIn += n;
+    const ps = perShow.get(b.showId) ?? { tickets: 0, ticketPaise: 0, checkedIn: 0 };
+    ps.tickets += n;
+    ps.ticketPaise += b.ticketPaise;
+    if (b.checkedInAt) ps.checkedIn += n;
+    perShow.set(b.showId, ps);
+  }
+  const days = new Map<string, { tickets: number; ticketPaise: number }>();
+  for (const r of showRows) {
+    const ps = perShow.get(r.id) ?? { tickets: 0, ticketPaise: 0, checkedIn: 0 };
+    if (r.status === "cancelled" && ps.tickets === 0) continue;
+    report.shows.push({ ...r, startsAt: r.startsAt.toISOString(), ...ps });
+    const date = new Date(r.startsAt.getTime() + 330 * MIN).toISOString().slice(0, 10);
+    const d = days.get(date) ?? { tickets: 0, ticketPaise: 0 };
+    d.tickets += ps.tickets;
+    d.ticketPaise += ps.ticketPaise;
+    days.set(date, d);
+  }
+  report.days = [...days].map(([date, d]) => ({ date, ...d }));
+  return c.json(report);
+});
+
+// ---------- gate check-in ----------
+partner.post("/checkin", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const body = checkinSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  // The QR holds "BOOKIT:CODE"; staff may also type the code from the ticket.
+  const code = body.data.code.toUpperCase().replace(/^BOOKIT:/, "").replace(/[\s-]/g, "");
+  const db = c.get("db");
+  const notFound = () => c.json({ result: "not_found" } satisfies CheckinResult);
+  if (!/^[A-Z0-9]{4,32}$/.test(code)) return notFound();
+
+  const [row] = await db
+    .select({
+      id: s.bookings.id,
+      status: s.bookings.status,
+      seats: s.bookings.seatIds,
+      checkedInAt: s.bookings.checkedInAt,
+      customerName: s.bookings.customerName,
+      userName: s.users.name,
+      theatreId: s.shows.theatreId,
+      showStatus: s.shows.status,
+      startsAt: s.shows.startsAt,
+      endsAt: s.shows.endsAt,
+      movieTitle: s.movies.title,
+      screenName: s.screens.name,
+      theatreName: s.theatres.name,
+    })
+    .from(s.bookings)
+    .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.screens, eq(s.screens.id, s.shows.screenId))
+    .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+    .leftJoin(s.users, eq(s.users.id, s.bookings.userId))
+    .where(eq(s.bookings.ticketCode, code))
+    .limit(1);
+  // A ticket for someone else's theatre looks exactly like an unknown code.
+  if (!row || !(await memberRole(db, user.id, row.theatreId))) return notFound();
+
+  const ticket: CheckinTicket = {
+    ticketCode: code,
+    seats: [...row.seats].sort(),
+    firstName: (row.customerName ?? row.userName)?.trim().split(/\s+/)[0] ?? null,
+    movieTitle: row.movieTitle,
+    screenName: row.screenName,
+    theatreName: row.theatreName,
+    startsAt: row.startsAt.toISOString(),
+  };
+  const reply = (r: CheckinResult) => c.json(r);
+  if (row.status === "refunded" || row.status === "cancelled") return reply({ result: "refunded", ticket });
+  if (row.status !== "confirmed") return reply({ result: "not_paid", ticket });
+  if (row.showStatus !== "scheduled") return reply({ result: "show_cancelled", ticket });
+  if (row.checkedInAt) return reply({ result: "already", ticket, checkedInAt: row.checkedInAt.toISOString() });
+  const now = Date.now();
+  if (now < row.startsAt.getTime() - CHECKIN_OPENS_MIN * MIN) return reply({ result: "too_early", ticket });
+  if (now > row.endsAt.getTime()) return reply({ result: "show_over", ticket });
+
+  // Only one scan can win, even if two gates scan the same ticket at the same moment.
+  const [marked] = await db
+    .update(s.bookings)
+    .set({ checkedInAt: new Date() })
+    .where(and(eq(s.bookings.id, row.id), isNull(s.bookings.checkedInAt)))
+    .returning({ at: s.bookings.checkedInAt });
+  if (!marked) {
+    const [again] = await db.select({ at: s.bookings.checkedInAt }).from(s.bookings).where(eq(s.bookings.id, row.id));
+    return reply({ result: "already", ticket, checkedInAt: (again?.at ?? new Date()).toISOString() });
+  }
+  return reply({ result: "admitted", ticket });
 });
