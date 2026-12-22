@@ -69,12 +69,23 @@ export function SeatPicker({
     }
   }, [showId]);
 
+  const restored = useRef(false);
   const applyState = useCallback((state: ShowSeatState) => {
     setTaken(state.seats);
     setLoaded(true);
     // Seats someone else just took are removed from the selection.
     setPicked((p) => p.filter((id) => !state.seats[id]));
-    if (state.mine.length) setPicked((p) => (p.length ? p : state.mine));
+    // Seats still held from an earlier visit (e.g. the app closed during payment): show them once.
+    if (!restored.current) {
+      restored.current = true;
+      if (state.mine.length) {
+        setPicked((p) => (p.length ? p : state.mine));
+        setMessage({
+          tone: "info",
+          text: `${[...state.mine].sort().join(", ")} ${state.mine.length > 1 ? "are" : "is"} still held for you from your last visit. Continue to pay, or tap seats to change.`,
+        });
+      }
+    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -223,46 +234,59 @@ export function SeatPicker({
   }, [apiUrl, showId, refresh]);
 
   // Back (phone button or header arrow) while seats are held returns to choosing seats instead of
-  // leaving: holding adds one history entry, and going back from it releases the hold.
+  // leaving: holding adds one marked history entry, and going back from it releases the hold.
+  // Only our own marked entry is ever removed, so Back never goes further than the user asked
+  // (the payment window may add entries of its own).
   const pushed = useRef(false);
   const payingRef = useRef(false);
+  const holdRef = useRef<Hold | null>(null);
   useEffect(() => {
     payingRef.current = paying;
-  }, [paying]);
+    holdRef.current = hold;
+  }, [paying, hold]);
+  const onOurEntry = () => !!(window.history.state as { bookitHold?: boolean } | null)?.bookitHold;
   useEffect(() => {
     if (hold && !pushed.current) {
       pushed.current = true;
-      window.history.pushState(null, "", window.location.href);
+      window.history.pushState({ bookitHold: true }, "", window.location.href);
     } else if (!hold && pushed.current) {
-      pushed.current = false; // hold ended another way: drop the extra entry
-      window.history.back();
+      pushed.current = false; // hold ended another way: drop our entry if it's the current one
+      if (onOurEntry()) window.history.back();
     }
   }, [hold]);
   useEffect(() => {
     const onPop = () => {
-      if (!pushed.current) return;
-      if (payingRef.current) {
-        window.history.pushState(null, "", window.location.href); // never drop seats mid-payment
-        return;
-      }
+      if (!pushed.current || onOurEntry()) return; // still on our entry (e.g. the payment window closed)
       pushed.current = false;
-      unhold();
+      if (!payingRef.current) unhold(); // never drop seats mid-payment
     };
     window.addEventListener("popstate", onPop);
     setSeatBackHandler(() => {
-      if (!pushed.current || payingRef.current) return payingRef.current;
+      if (payingRef.current) return true; // finish or close the payment first
+      if (!pushed.current || !onOurEntry()) return false;
       window.history.back();
       return true;
     });
+    // Leaving the page (or closing it) gives the seats back, unless a payment is in progress.
+    const release = () => {
+      const h = holdRef.current;
+      if (!h || payingRef.current) return;
+      holdRef.current = null;
+      void fetch(`${apiUrl}/shows/${showId}/hold/${h.holdId}`, { method: "DELETE", credentials: "include", keepalive: true }).catch(() => {});
+    };
+    window.addEventListener("pagehide", release);
     return () => {
       window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pagehide", release);
       setSeatBackHandler(null);
+      release();
     };
-  }, [unhold]);
+  }, [unhold, apiUrl, showId]);
 
   /** Payment done: reset this page and open the ticket in its place, so Back skips the paid seat page. */
   const openBooking = (bookingId: string) => {
     pushed.current = false; // the ticket replaces this page; keep history as it is
+    holdRef.current = null; // seats are sold now: nothing to give back
     setHold(null);
     setPicked([]);
     setPaying(false);
