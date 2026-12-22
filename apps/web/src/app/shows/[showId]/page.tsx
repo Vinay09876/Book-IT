@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -24,6 +25,7 @@ export default function ShowPage(props: Props) {
 }
 
 async function ShowContent({ params }: { params: Props["params"] }) {
+  await connection(); // render per visit (see lib/api.ts: no page pre-building on Workers)
   const show = await getShow((await params).showId);
   if (!show) notFound();
   const backHref = `/${show.city.slug}/movies/${show.movie.slug}`;

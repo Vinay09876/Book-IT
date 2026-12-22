@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { MovieBrowser, MovieGridSkeleton } from "@/components/MovieBrowser";
 import { getCity, getMovies } from "@/lib/api";
@@ -27,6 +28,7 @@ export default function ComingSoonPage(props: Props) {
 }
 
 async function ComingSoonList({ params }: { params: Props["params"] }) {
+  await connection(); // render per visit (see lib/api.ts: no page pre-building on Workers)
   const { city: slug } = await params;
   const [{ comingSoon }, city] = await Promise.all([getMovies(slug), getCity(slug)]);
   if (comingSoon.length === 0) {

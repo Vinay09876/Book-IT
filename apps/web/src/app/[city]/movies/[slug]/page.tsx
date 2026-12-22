@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -31,6 +32,7 @@ export default function MoviePage(props: Props) {
 }
 
 async function MovieContent({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
+  await connection(); // render per visit (see lib/api.ts: no page pre-building on Workers)
   const { city: citySlug, slug } = await params;
   const [city, movie] = await Promise.all([getCity(citySlug), getMovie(slug)]);
   if (!city || !movie) notFound();
