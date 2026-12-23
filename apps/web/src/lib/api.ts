@@ -11,7 +11,7 @@
  */
 const CATALOG = { stale: 300, revalidate: 900, expire: 86_400 }; // refresh every 15 min
 import { cacheLife } from "next/cache";
-import type { SeatLayout, ShowPrices } from "@bookit/shared";
+import type { DemandPricing, SeatLayout, ShowPrices } from "@bookit/shared";
 
 /** Server-side base URL (can differ from the browser's in production). */
 const API_URL = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
@@ -68,6 +68,8 @@ export interface ShowDetails {
   language: string;
   format: string;
   prices: ShowPrices;
+  /** Optional: prices rise as seats sell (see effectivePrices). */
+  demandPricing?: DemandPricing | null;
   status: "scheduled" | "cancelled";
   movie: { slug: string; title: string; certificate: string | null; durationMin: number };
   theatre: { name: string; address: string; convenienceFeePaise: number };

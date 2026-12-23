@@ -23,6 +23,8 @@ export async function owedByWeek(db: Db, fromMonday: string, toMonday: string, t
     .where(
       and(
         eq(s.bookings.status, "confirmed"),
+        // Counter sales were paid to the theatre directly: nothing to send for them.
+        eq(s.bookings.channel, "online"),
         gte(s.shows.startsAt, istToUtc(fromMonday, "00:00")),
         lt(s.shows.startsAt, istToUtc(toMonday, "00:00")),
         theatreIds ? inArray(s.shows.theatreId, theatreIds) : undefined,

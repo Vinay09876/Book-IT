@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { CancelShowResult, PartnerShow, PartnerTheatre } from "@bookit/shared";
+import { COUNTER_SALES_UNTIL_MIN, type CancelShowResult, type PartnerShow, type PartnerTheatre } from "@bookit/shared";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { ScrollRow } from "@/components/ScrollRow";
 import { dateParts, formatTime } from "@/lib/format";
 import { api, ApiError, errorMessage } from "@/lib/partner-api";
 import { istToday, istYmd, nextDates, rupees } from "./dates";
+import { DemandPricingFields, demandError, demandForm, demandRule, type DemandForm } from "./DemandPricingFields";
 
 const DAYS = 14;
 
@@ -173,12 +174,13 @@ function ShowRow({
   const [editing, setEditing] = useState(false);
   const started = new Date(s.startsAt).getTime() <= now;
   const cancelled = s.status === "cancelled";
+  const counterOpen = !cancelled && now < new Date(s.startsAt).getTime() + COUNTER_SALES_UNTIL_MIN * 60_000;
 
   async function cancel() {
     const what = `${s.movie.title} at ${formatTime(s.startsAt)}`;
     const ask =
       s.sold > 0
-        ? `Cancel ${what}?\n\n${plural(s.sold, "seat")} already booked. Every customer will get a full refund (ticket price and convenience fee) and an email. This can't be undone.`
+        ? `Cancel ${what}?\n\n${plural(s.sold, "seat")} already sold. Online customers get a full refund (ticket price and convenience fee) and an email. Tickets sold at your counter must be refunded by you. This can't be undone.`
         : `Cancel ${what}? Customers won't be able to book it.`;
     if (!confirm(ask)) return;
     setBusy(true);
@@ -193,12 +195,16 @@ function ShowRow({
         setProgress(r);
         if (r.remaining >= before) break;
       }
+      const counter = r.counterBookings
+        ? ` ${plural(r.counterBookings, "counter sale")} ${r.counterBookings === 1 ? "was" : "were"} cancelled too: please refund ${r.counterBookings === 1 ? "that customer" : "those customers"} at your counter.`
+        : "";
       onCancelled(
-        r.bookings === 0
+        (r.bookings === 0
           ? `${what} is cancelled.`
           : r.remaining === 0
-            ? `${what} is cancelled. ${plural(r.bookings, "customer")} refunded in full and emailed.`
-            : `${what} is cancelled. ${plural(r.bookings - r.remaining, "customer")} refunded so far; the other ${r.remaining} will be refunded automatically within a few hours.`,
+            ? `${what} is cancelled. ${plural(r.bookings, "online customer")} refunded in full and emailed.`
+            : `${what} is cancelled. ${plural(r.bookings - r.remaining, "online customer")} refunded so far; the other ${r.remaining} will be refunded automatically within a few hours.`) +
+          counter,
       );
     } catch (e) {
       setError(errorMessage(e));
@@ -221,6 +227,13 @@ function ShowRow({
             .map(([k, p]) => `${k[0]!.toUpperCase()}${k.slice(1)} ${rupees(p)}`)
             .join(", ")}
         </span>
+        {s.demandPricing && !cancelled && (
+          <span className="text-sm text-accent-soft">
+            Rises as seats sell:{" "}
+            {s.demandPricing.steps.map((st) => `+${rupees(st.addPaise)} at ${st.soldPct}%`).join(", ")} (max{" "}
+            {rupees(s.demandPricing.maxPaise)})
+          </span>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-4">
         {cancelled ? (
@@ -229,6 +242,14 @@ function ShowRow({
           <span className="text-sm text-fg2">
             <span className="font-semibold text-white">{s.sold}</span> / {s.screen.capacity} sold
           </span>
+        )}
+        {counterOpen && !editing && !busy && (
+          <Link
+            href={`/partner/counter?show=${s.id}`}
+            className="flex min-h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-soft"
+          >
+            Sell at counter
+          </Link>
         )}
         {owner && !started && !cancelled && !editing && (
           <button
@@ -281,24 +302,32 @@ const label = (key: string) => `${key[0]!.toUpperCase()}${key.slice(1)}`;
 function PriceEditor({ show: s, onClose, onSaved }: { show: PartnerShow; onClose: () => void; onSaved: (updated: number) => void }) {
   const [values, setValues] = useState(() => Object.fromEntries(Object.entries(s.prices).map(([k, p]) => [k, String(p / 100)])));
   const [later, setLater] = useState(false);
+  const [demand, setDemand] = useState<DemandForm>(() => demandForm(s.demandPricing, Object.values(s.prices)));
+  const [demandErr, setDemandErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const pricePaise = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.round(Number(v) * 100) || 0]));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setErrors({});
     setError(null);
+    setDemandErr(null);
     try {
-      const prices = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.round(Number(v) * 100) || 0]));
-      const r = await api<{ updated: number }>(`/partner/shows/${s.id}/prices`, { method: "PATCH", body: { prices, alsoLaterShows: later } });
+      const r = await api<{ updated: number }>(`/partner/shows/${s.id}/prices`, {
+        method: "PATCH",
+        body: { prices: pricePaise, demandPricing: demandRule(demand), alsoLaterShows: later },
+      });
       onSaved(r.updated);
     } catch (err) {
       const out: Record<string, string> = {};
       if (err instanceof ApiError) for (const d of err.details ?? []) if (d.path?.[0] === "prices") out[String(d.path[1])] ??= d.message;
+      const dErr = demandError(err);
       setErrors(out);
-      setError(Object.keys(out).length ? null : errorMessage(err));
+      setDemandErr(dErr);
+      setError(Object.keys(out).length || dErr ? null : errorMessage(err));
       setBusy(false);
     }
   }
@@ -323,9 +352,10 @@ function PriceEditor({ show: s, onClose, onSaved }: { show: PartnerShow; onClose
           </label>
         ))}
       </div>
+      <DemandPricingFields value={demand} onChange={setDemand} prices={pricePaise} capacity={s.screen.capacity} error={demandErr} />
       <label className="flex min-h-11 items-center gap-3 text-sm text-fg">
         <input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} className="size-5 accent-accent" />
-        Also change every later show of {s.movie.title} on {s.screen.name}
+        Also apply these prices and price rises to every later show of {s.movie.title} on {s.screen.name}
       </label>
       <p className="text-sm text-muted">Customers who already booked keep the price they paid.</p>
       <div className="flex flex-wrap items-center gap-3">

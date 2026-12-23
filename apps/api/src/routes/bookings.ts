@@ -15,6 +15,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { schema as s } from "@bookit/db";
 import {
   createBookingSchema,
+  effectivePrices,
   layoutSeatTypes,
   verifyPaymentSchema,
   type BookingDetails,
@@ -43,7 +44,7 @@ bookings.use("*", async (c, next) => {
 });
 
 const TICKET_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L
-function ticketCode() {
+export function ticketCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   return [...bytes].map((b) => TICKET_ALPHABET[b % TICKET_ALPHABET.length]).join("");
 }
@@ -75,7 +76,9 @@ bookings.post("/bookings", withDb, async (c) => {
   if (show.status !== "scheduled" || show.startsAt.getTime() <= Date.now()) return c.json({ error: "show_unavailable" }, 409);
 
   const types = layoutSeatTypes(show.screen.layout);
-  const ticketAmountPaise = hold.seatIds.reduce((sum, id) => sum + (show.prices[types.get(id) ?? ""] ?? 0), 0);
+  // Demand pricing: the price is the one in force when the seats were held.
+  const prices = effectivePrices(show.prices, show.demandPricing, hold.soldAtHold, types.size);
+  const ticketAmountPaise = hold.seatIds.reduce((sum, id) => sum + (prices[types.get(id) ?? ""] ?? 0), 0);
   const convenienceFeePaise = show.theatre.convenienceFeePaise * hold.seatIds.length;
   const totalPaise = ticketAmountPaise + convenienceFeePaise;
   if (ticketAmountPaise <= 0) return c.json({ error: "invalid_price" }, 500);
@@ -103,6 +106,7 @@ bookings.post("/bookings", withDb, async (c) => {
       ticketAmountPaise,
       convenienceFeePaise,
       totalPaise,
+      pricesPaid: prices,
       holdId,
       holdExpiresAt: new Date(hold.expiresAt),
       paymentProvider: "razorpay",
@@ -126,7 +130,7 @@ bookings.post("/bookings", withDb, async (c) => {
 });
 
 // ---------- confirm (shared by /verify and the webhook) ----------
-class ShowCancelled extends Error {}
+export class ShowCancelled extends Error {}
 
 type ConfirmResult = { status: "confirmed" } | { status: "refunded" | "failed" | "not_found" | "invalid"; reason?: string };
 
@@ -165,7 +169,7 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
       await tx.insert(s.bookedSeats).values(
         b.seatIds.map((seatId) => {
           const seatType = types.get(seatId) ?? "unknown";
-          return { showId: b.showId, seatId, bookingId: b.id, seatType, pricePaise: show?.prices[seatType] ?? 0 };
+          return { showId: b.showId, seatId, bookingId: b.id, seatType, pricePaise: (b.pricesPaid ?? show?.prices)?.[seatType] ?? 0 };
         }),
       );
       await tx

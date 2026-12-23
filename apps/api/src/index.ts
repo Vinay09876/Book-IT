@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { cache } from "hono/cache";
-import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
+import { effectivePrices, holdSeatsRequestSchema, layoutSeatIds, type HoldResult } from "@bookit/shared";
 import { cleanup } from "./cleanup";
 import { dailyReports } from "./daily-report";
 import { withDb } from "./db";
@@ -88,7 +88,10 @@ app.post("/shows/:showId/hold", withDb, async (c) => {
 
   const result = await seatsFor(c.env, showId).hold(userId, body.data.seatIds);
   c.header("Cache-Control", "no-store");
-  return c.json(result, result.ok ? 200 : 409);
+  if (!result.ok) return c.json(result, 409);
+  // The prices this hold will be charged: fixed now, even if the show fills up while they pay.
+  const prices = effectivePrices(show.prices, show.demandPricing, result.soldAtHold ?? 0, valid.size);
+  return c.json({ ...result, prices } satisfies HoldResult);
 });
 
 app.delete("/shows/:showId/hold/:holdId", async (c) => {

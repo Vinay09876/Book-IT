@@ -17,7 +17,16 @@ export interface ShowSeatState {
 }
 
 export type HoldResult =
-  | { ok: true; holdId: string; seatIds: string[]; expiresAt: number }
+  | {
+      ok: true;
+      holdId: string;
+      seatIds: string[];
+      expiresAt: number;
+      /** Seats sold when the hold was made (fixes the demand-pricing price). */
+      soldAtHold?: number;
+      /** Price per seat type this hold will be charged (added by the API, not the seat object). */
+      prices?: Record<string, number>;
+    }
   | { ok: false; reason: "unavailable"; unavailable: string[] }
   | { ok: false; reason: "too_many" | "invalid_seats" | "already_holding" };
 

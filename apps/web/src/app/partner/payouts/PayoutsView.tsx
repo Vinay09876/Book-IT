@@ -49,7 +49,7 @@ function Payouts({ theatreId }: { theatreId: string }) {
             We pay <b className="text-fg">every Monday</b> for the shows of the week before (Monday to Sunday), by bank transfer. You get an
             email with the bank reference.
           </li>
-          <li>Refunded tickets aren’t counted.</li>
+          <li>Refunded tickets aren’t counted. Tickets sold at your counter aren’t either: you already have that money.</li>
         </ul>
       </div>
 

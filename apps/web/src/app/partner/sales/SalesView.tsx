@@ -75,7 +75,16 @@ function Sales({ theatreId }: { theatreId: string }) {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Tickets sold" value={String(report.totals.tickets)} sub={`${report.totals.bookings} bookings`} />
-            <Stat label="Ticket sales (your share)" value={rupees(report.totals.ticketPaise)} highlight />
+            <Stat
+              label="Ticket sales (your share)"
+              value={rupees(report.totals.ticketPaise)}
+              sub={
+                report.totals.counterTickets
+                  ? `Online ${rupees(report.totals.ticketPaise - report.totals.counterPaise)} · counter ${rupees(report.totals.counterPaise)}`
+                  : undefined
+              }
+              highlight
+            />
             <Stat
               label="Checked in"
               value={`${report.totals.checkedIn} / ${report.totals.tickets}`}
@@ -160,8 +169,13 @@ function Sales({ theatreId }: { theatreId: string }) {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="text-fg2">{b.seats.join(", ")}</span>
                       <span className="font-semibold text-white">{rupees(b.ticketPaise)}</span>
+                      {b.channel === "counter" && (
+                        <span className="rounded-full border border-edge px-2 py-0.5 text-xs text-fg2">Counter</span>
+                      )}
                       {b.status === "refunded" ? (
-                        <span className="rounded-full border border-red-400/40 px-2 py-0.5 text-xs text-red-300">Refunded</span>
+                        <span className="rounded-full border border-red-400/40 px-2 py-0.5 text-xs text-red-300">
+                          {b.channel === "counter" ? "Show cancelled: refund at counter" : "Refunded"}
+                        </span>
                       ) : b.checkedInAt ? (
                         <span className="rounded-full border border-emerald-400/40 px-2 py-0.5 text-xs text-emerald-300">
                           In at {formatTime(b.checkedInAt)}

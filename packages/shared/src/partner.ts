@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { seatLayoutSchema, layoutSeatIds } from "./seat-layout";
+import { seatLayoutSchema, layoutSeatIds, type SeatLayout } from "./seat-layout";
 import { SHOW_FORMATS } from "./constants";
+import { MIN_PRICE_PAISE, MAX_PRICE_PAISE, demandPricingSchema, type DemandPricing } from "./pricing";
 
 /** Indian GSTIN: 2-digit state code, PAN, entity number, Z, check character. */
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -74,10 +75,6 @@ export const SHOW_GAP_MIN = 15;
 export const SCHEDULE_DAYS_AHEAD = 60;
 /** Most shows one "Schedule shows" request may create. */
 export const MAX_SHOWS_PER_REQUEST = 120;
-/** Ticket price limits per seat, in paise (₹10 to ₹5,000). */
-export const MIN_PRICE_PAISE = 1_000;
-export const MAX_PRICE_PAISE = 500_000;
-
 /** seat type -> price in paise */
 const pricesSchema = z.record(
   z.string(),
@@ -102,6 +99,8 @@ export const scheduleShowsSchema = z
     times: z.array(hhmm).min(1, { error: "Add at least one show time" }).max(10),
     /** seat type -> price in paise; must cover every seat type of the screen. */
     prices: pricesSchema,
+    /** Optional: raise prices automatically as the show fills up. */
+    demandPricing: demandPricingSchema.nullable().default(null),
   })
   .refine((v) => new Set(v.dates).size * new Set(v.times).size <= MAX_SHOWS_PER_REQUEST, {
     error: `At most ${MAX_SHOWS_PER_REQUEST} shows at a time. Pick fewer dates or times.`,
@@ -136,6 +135,7 @@ export interface PartnerShow {
   language: string;
   format: string;
   prices: Record<string, number>;
+  demandPricing: DemandPricing | null;
   status: "scheduled" | "cancelled";
   movie: { id: string; title: string; certificate: string | null };
   screen: { id: string; name: string; capacity: number };
@@ -182,6 +182,9 @@ export interface SalesReport {
     ticketPaise: number;
     /** Convenience fees: Book It's share. */
     feePaise: number;
+    /** Part of ticketPaise sold at the counter (the theatre already has this money). */
+    counterPaise: number;
+    counterTickets: number;
     checkedIn: number;
     refunded: number;
   };
@@ -227,6 +230,8 @@ export interface CancelShowResult {
   bookings: number;
   /** Refunds still to send; the panel calls /refunds until this is 0 (an hourly job also finishes them). */
   remaining: number;
+  /** Tickets sold at the counter: the theatre took that money, so it gives it back itself. */
+  counterBookings?: number;
 }
 
 // ---------- staff ----------
@@ -257,6 +262,8 @@ export interface TheatreMember {
 /** PATCH /partner/shows/:id/prices. Tickets already sold keep the price the customer paid. */
 export const editPricesSchema = z.object({
   prices: pricesSchema,
+  /** Null switches demand pricing off. */
+  demandPricing: demandPricingSchema.nullable().default(null),
   /** Also change every later show of the same movie on the same screen that hasn't started. */
   alsoLaterShows: z.boolean().default(false),
 });
@@ -325,3 +332,54 @@ export const markPaidSchema = z.object({
   /** The bank transfer's reference (UTR), so both sides can trace it. */
   reference: z.string().trim().min(4, { error: "Enter the transfer reference (UTR)" }).max(40),
 });
+
+// ---------- counter (box-office) sales ----------
+/** Staff can sell at the counter until this long after a show starts (late walk-ins). */
+export const COUNTER_SALES_UNTIL_MIN = 30;
+export const COUNTER_PAYMENT_METHODS = ["cash", "upi", "card"] as const;
+export type CounterPaymentMethod = (typeof COUNTER_PAYMENT_METHODS)[number];
+
+/** POST /partner/shows/:id/hold */
+export const counterHoldSchema = z.object({ seatIds: z.array(z.string().min(1).max(10)).min(1).max(10) });
+
+/** POST /partner/shows/:id/counter-sale: sell the held seats; the theatre has taken the money itself. */
+export const counterSaleSchema = z.object({
+  holdId: z.string().min(1).max(64),
+  paymentMethod: z.enum(COUNTER_PAYMENT_METHODS),
+  customerName: z.string().trim().max(80).optional(),
+  customerPhone: z
+    .string()
+    .trim()
+    .regex(/^(\+91)?[6-9]\d{9}$/, { error: "Enter a 10-digit mobile number" })
+    .optional()
+    .or(z.literal("")),
+  /** The customer goes straight in: mark the ticket as checked in. */
+  checkIn: z.boolean().default(false),
+});
+export type CounterSaleInput = z.infer<typeof counterSaleSchema>;
+
+export interface CounterSaleResult {
+  bookingId: string;
+  ticketCode: string;
+  seats: string[];
+  totalPaise: number;
+  checkedIn: boolean;
+}
+
+/** GET /partner/shows/:id/counter: what the counter screen needs to sell one show. */
+export interface CounterShow {
+  id: string;
+  theatreId: string;
+  startsAt: string;
+  status: "scheduled" | "cancelled";
+  movieTitle: string;
+  language: string;
+  format: string;
+  screenName: string;
+  theatreName: string;
+  layout: SeatLayout;
+  prices: Record<string, number>;
+  demandPricing: DemandPricing | null;
+  /** False once the counter is closed for this show. */
+  open: boolean;
+}

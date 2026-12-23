@@ -17,6 +17,7 @@ import { RequireSignIn } from "@/components/RequireSignIn";
 import { dateParts, formatDay, formatDuration, formatTime } from "@/lib/format";
 import { api, errorMessage, fieldErrors } from "@/lib/partner-api";
 import { addDays, fromMin, istToday, nextDates, time12, toMin } from "../dates";
+import { DemandPricingFields, demandError, demandForm, demandRule, type DemandForm } from "../DemandPricingFields";
 
 /** Starting prices (₹) per seat type; the owner changes them. */
 const DEFAULT_PRICE: Record<string, number> = { classic: 150, premium: 220, recliner: 350, sofa: 450 };
@@ -53,6 +54,8 @@ function Form({ theatre, movies }: { theatre: PartnerTheatre; movies: Schedulabl
   const [screenId, setScreenId] = useState(theatre.screens.length === 1 ? theatre.screens[0]!.id : "");
   const [seatTypes, setSeatTypes] = useState<SeatLayout["seatTypes"] | null>(null);
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [demand, setDemand] = useState<DemandForm>(() => demandForm(null));
+  const [demandErr, setDemandErr] = useState<string | null>(null);
   const [dates, setDates] = useState<string[]>([]);
   const [times, setTimes] = useState<string[]>([]);
   const [newTime, setNewTime] = useState("");
@@ -112,6 +115,11 @@ function Form({ theatre, movies }: { theatre: PartnerTheatre; movies: Schedulabl
     return out;
   }, [times, movie]);
 
+  const pricePaise = useMemo(
+    () => Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, Math.round(Number(v) * 100)])),
+    [prices],
+  );
+  const capacity = theatre.screens.find((x) => x.id === screenId)?.capacity;
   const count = dates.length * times.length;
   const ready = movie && language && screenId && seatTypes && dates.length && times.length && count <= MAX_SHOWS_PER_REQUEST;
 
@@ -120,6 +128,7 @@ function Form({ theatre, movies }: { theatre: PartnerTheatre; movies: Schedulabl
     setBusy(true);
     setErrors({});
     setMessage(null);
+    setDemandErr(null);
     try {
       const body = {
         movieId,
@@ -128,12 +137,14 @@ function Form({ theatre, movies }: { theatre: PartnerTheatre; movies: Schedulabl
         format,
         dates,
         times,
-        prices: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, Math.round(Number(v) * 100)])),
+        prices: pricePaise,
+        demandPricing: demandRule(demand),
       };
       setResult(await api<ScheduleResult>(`/partner/theatres/${theatre.id}/shows`, { method: "POST", body }));
     } catch (e) {
       const f = fieldErrors(e);
       setErrors(f);
+      setDemandErr(demandError(e));
       setMessage(errorMessage(e));
     } finally {
       setBusy(false);
@@ -275,6 +286,15 @@ function Form({ theatre, movies }: { theatre: PartnerTheatre; movies: Schedulabl
           </div>
         )}
         {err("prices")}
+        {screenId && seatTypes && (
+          <DemandPricingFields
+            value={demand}
+            onChange={(v) => setDemand(v.on && !demand.on && !v.max ? { ...v, max: demandForm(null, Object.values(pricePaise)).max } : v)}
+            prices={pricePaise}
+            capacity={capacity}
+            error={demandErr}
+          />
+        )}
       </Step>
 
       <Step n={3} title="Dates">

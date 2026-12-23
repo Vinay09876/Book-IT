@@ -54,6 +54,11 @@ const MESSAGES: Record<string, string> = {
   too_many_staff: "A theatre can have up to 20 staff. Remove someone first.",
   movie_exists: "This movie is already in Book It.",
   duration_locked: "Shows are scheduled for this movie, so its running time can’t change now.",
+  counter_closed: "Counter sales for this show have closed.",
+  hold_expired: "The seats were held too long and were given back. Select them again.",
+  seats_taken: "Some of these seats were just sold. Pick other seats.",
+  unavailable: "Some of these seats were just taken. Pick other seats.",
+  invalid_seats: "Those seats aren’t on this screen.",
   wikidata_unavailable: "Couldn’t reach Wikidata. Try again in a minute, or enter the details yourself.",
 };
 

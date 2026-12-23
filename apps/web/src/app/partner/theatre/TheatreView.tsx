@@ -75,9 +75,10 @@ function Theatre({ id }: { id: string }) {
             title="Shows"
             text={owner ? "Schedule shows and set prices" : "Today’s and upcoming shows"}
           />
+          <Tile href={`/partner/counter?theatre=${theatre.id}`} title="Sell tickets" text="Box office: sell to walk-in customers" />
           <Tile href={`/partner/scan?theatre=${theatre.id}`} title="Scan tickets" text="Check customers in at the gate" />
           {owner && <Tile href={`/partner/sales?theatre=${theatre.id}`} title="Sales" text="Tickets sold and money collected" />}
-          {owner && <Tile href={`/partner/staff?theatre=${theatre.id}`} title="Staff" text="Let your gate staff scan tickets" />}
+          {owner && <Tile href={`/partner/staff?theatre=${theatre.id}`} title="Staff" text="Let your staff sell and scan tickets" />}
           {owner && <Tile href={`/partner/payouts?theatre=${theatre.id}`} title="Payouts" text="Your bank account and weekly payments" />}
         </nav>
       )}

@@ -8,8 +8,11 @@ import { loadRazorpay, openRazorpay, type RazorpaySuccess } from "@/lib/razorpay
 import {
   MAX_SEATS_PER_BOOKING,
   SEAT_HOLD_MINUTES,
+  effectivePrices,
   formatPaise,
   layoutSeatTypes,
+  nextDemandStep,
+  type DemandPricing,
   type CheckoutOrder,
   type HoldResult,
   type LiveSeatMessage,
@@ -26,12 +29,14 @@ const PING_MS = 30_000;
 /** Seats picked before signing in, restored when the user comes back from /login. */
 const pendingKey = (showId: string) => `bookit.pendingSeats.${showId}`;
 
-type Hold = { holdId: string; seatIds: string[]; expiresAt: number };
+/** `prices`: what this hold will be charged per seat type (fixed when the seats were held). */
+type Hold = { holdId: string; seatIds: string[]; expiresAt: number; prices?: ShowPrices };
 
 export function SeatPicker({
   showId,
   layout,
-  prices,
+  prices: basePrices,
+  demandPricing,
   feePaise,
   description,
   apiUrl,
@@ -39,6 +44,8 @@ export function SeatPicker({
   showId: string;
   layout: SeatLayout;
   prices: ShowPrices;
+  /** Optional: prices rise as the show fills up. */
+  demandPricing: DemandPricing | null;
   /** Convenience fee per ticket. */
   feePaise: number;
   description: string;
@@ -54,6 +61,15 @@ export function SeatPicker({
   const seatType = useMemo(() => layoutSeatTypes(layout), [layout]);
   const typeLabel = useMemo(() => new Map(layout.seatTypes.map((t) => [t.key, t.label])), [layout]);
   const router = useRouter();
+
+  // Demand pricing: today's prices follow the seats sold so far; a hold keeps the price it got.
+  const soldCount = useMemo(() => Object.values(taken).filter((v) => v === "sold").length, [taken]);
+  const livePrices = useMemo(
+    () => effectivePrices(basePrices, demandPricing, soldCount, seatType.size),
+    [basePrices, demandPricing, soldCount, seatType],
+  );
+  const prices = hold?.prices ?? livePrices;
+  const nextRise = hold ? null : nextDemandStep(basePrices, demandPricing, soldCount, seatType.size);
 
   // Seats picked before signing in come back after login.
   useEffect(() => {
@@ -192,7 +208,7 @@ export function SeatPicker({
       }
       const data = (await res.json()) as HoldResult | { error: string };
       if ("ok" in data && data.ok) {
-        setHold({ holdId: data.holdId, seatIds: data.seatIds, expiresAt: data.expiresAt });
+        setHold({ holdId: data.holdId, seatIds: data.seatIds, expiresAt: data.expiresAt, prices: data.prices });
       } else if ("reason" in data && data.reason === "unavailable") {
         setPicked((p) => p.filter((id) => !data.unavailable.includes(id)));
         setMessage({ tone: "error", text: `Sorry, ${data.unavailable.join(", ")} just got taken. Please pick other seats.` });
@@ -390,6 +406,7 @@ export function SeatPicker({
       breakdown={breakdown}
       total={total}
       feePaise={feePaise}
+      nextRise={nextRise}
       hold={hold}
       busy={busy}
       paying={paying}
@@ -491,6 +508,7 @@ function Summary({
   breakdown,
   total,
   feePaise,
+  nextRise,
   hold,
   busy,
   paying,
@@ -504,6 +522,7 @@ function Summary({
   breakdown: { key: string; label: string; seats: string[]; amount: number }[];
   total: number;
   feePaise: number;
+  nextRise: { seatsLeft: number; risePaise: number } | null;
   hold: Hold | null;
   busy: boolean;
   paying: boolean;
@@ -536,6 +555,13 @@ function Summary({
         )}
         <div className="my-1 border-t border-line" />
       </div>
+
+      {nextRise && nextRise.seatsLeft <= 30 && (
+        <p className="text-xs text-accent-soft">
+          Filling fast: prices go up by {formatPaise(nextRise.risePaise)} after {nextRise.seatsLeft} more{" "}
+          {nextRise.seatsLeft === 1 ? "seat is" : "seats are"} sold.
+        </p>
+      )}
 
       {message && (
         <p role="status" className={`text-sm ${message.tone === "error" ? "text-warn-fg" : "text-fg2"}`}>

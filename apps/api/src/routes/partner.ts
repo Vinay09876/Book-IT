@@ -23,6 +23,10 @@
  *   DELETE /partner/theatres/:id/members/:userId  remove staff (owner)
  *   GET  /partner/theatres/:id/sales        sales by show date (?from=&to=, India dates) (owner)
  *   POST /partner/checkin                   scan a ticket at the gate (owner or staff of its theatre)
+ *   GET  /partner/shows/:id/counter         a show for the box-office screen (owner or staff)
+ *   POST /partner/shows/:id/hold            hold seats at the counter (owner or staff)
+ *   DELETE /partner/shows/:id/hold/:holdId  give them back
+ *   POST /partner/shows/:id/counter-sale    sell held seats; the theatre took the money (cash/UPI/card)
  */
 import { Hono, type Context } from "hono";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
@@ -34,11 +38,19 @@ import {
   PAYOUT_WEEKS_SHOWN,
   type PartnerPayouts,
   checkinSchema,
+  COUNTER_SALES_UNTIL_MIN,
+  counterHoldSchema,
+  counterSaleSchema,
+  effectivePrices,
+  type CounterSaleResult,
+  type CounterShow,
+  type HoldResult,
   MAX_STAFF_PER_THEATRE,
   type CancelShowResult,
   type TheatreMember,
   CHECKIN_OPENS_MIN,
   layoutSeatIds,
+  layoutSeatTypes,
   SALES_MAX_DAYS,
   scheduleShowsSchema,
   screenSchema,
@@ -58,6 +70,9 @@ import { withDb, type Db } from "../db";
 import { sendBankChanged, sendStaffInvite } from "../email";
 import { mergeWeeks, owedByWeek, paidByWeek, recentWeeks } from "../payouts";
 import { refundCancelledBookings } from "../refunds";
+import { seatsFor } from "../seats";
+import { ShowCancelled, ticketCode } from "./bookings";
+import { loadShow } from "./catalog";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
 
@@ -336,6 +351,7 @@ partner.get("/theatres/:id/shows", async (c) => {
       language: s.shows.language,
       format: s.shows.format,
       prices: s.shows.prices,
+      demandPricing: s.shows.demandPricing,
       status: s.shows.status,
       movie: { id: s.movies.id, title: s.movies.title, certificate: s.movies.certificate },
       screen: { id: s.screens.id, name: s.screens.name, capacity: s.screens.capacity },
@@ -457,6 +473,7 @@ partner.post("/theatres/:id/shows", async (c) => {
           language: d.language,
           format: d.format,
           prices,
+          demandPricing: d.demandPricing,
         })),
       )
       .onConflictDoNothing()
@@ -486,13 +503,16 @@ async function ownedShow(db: Db, userId: string, showId: string) {
   return { show };
 }
 
-const cancelledBookings = async (db: Db, showId: string) =>
-  (
-    await db
-      .select({ n: count() })
-      .from(s.bookings)
-      .where(and(eq(s.bookings.showId, showId), inArray(s.bookings.status, ["cancelled", "refunded"]), isNotNull(s.bookings.ticketCode)))
-  )[0]?.n ?? 0;
+/** Sold bookings of a cancelled show: online ones (refunded by us) and counter ones (refunded by the theatre). */
+async function cancelledBookings(db: Db, showId: string) {
+  const rows = await db
+    .select({ channel: s.bookings.channel, n: count() })
+    .from(s.bookings)
+    .where(and(eq(s.bookings.showId, showId), inArray(s.bookings.status, ["cancelled", "refunded"]), isNotNull(s.bookings.ticketCode)))
+    .groupBy(s.bookings.channel);
+  const n = (ch: string) => rows.find((r) => r.channel === ch)?.n ?? 0;
+  return { bookings: n("online"), counterBookings: n("counter") };
+}
 
 /**
  * Cancel a show. Its confirmed bookings are cancelled in the same transaction and every customer
@@ -520,7 +540,7 @@ partner.post("/shows/:id/cancel", async (c) => {
     });
   }
   const { remaining } = await refundCancelledBookings(c.env, db, { showId: id });
-  return c.json({ ok: true, bookings: await cancelledBookings(db, id), remaining } satisfies CancelShowResult);
+  return c.json({ ok: true, ...(await cancelledBookings(db, id)), remaining } satisfies CancelShowResult);
 });
 
 /** Send the next few refunds for a cancelled show (the panel calls this until none remain). */
@@ -533,7 +553,7 @@ partner.post("/shows/:id/refunds", async (c) => {
   if ("error" in found) return c.json({ error: found.error }, found.error === "owner_only" ? 403 : 404);
   if (found.show.status !== "cancelled") return c.json({ error: "show_not_cancelled" }, 409);
   const { remaining } = await refundCancelledBookings(c.env, db, { showId: id });
-  return c.json({ ok: true, bookings: await cancelledBookings(db, id), remaining } satisfies CancelShowResult);
+  return c.json({ ok: true, ...(await cancelledBookings(db, id)), remaining } satisfies CancelShowResult);
 });
 
 /** Change ticket prices. Tickets already sold keep what the customer paid. */
@@ -558,7 +578,7 @@ partner.patch("/shows/:id/prices", async (c) => {
   }
   const updated = await db
     .update(s.shows)
-    .set({ prices, updatedAt: new Date() })
+    .set({ prices, demandPricing: body.data.demandPricing, updatedAt: new Date() })
     .where(
       body.data.alsoLaterShows
         ? and(
@@ -782,7 +802,7 @@ partner.get("/theatres/:id/sales", async (c) => {
   const report: SalesReport = {
     from,
     to,
-    totals: { bookings: 0, tickets: 0, ticketPaise: 0, feePaise: 0, checkedIn: 0, refunded: 0 },
+    totals: { bookings: 0, tickets: 0, ticketPaise: 0, feePaise: 0, counterPaise: 0, counterTickets: 0, checkedIn: 0, refunded: 0 },
     days: [],
     shows: [],
     bookings: [],
@@ -812,6 +832,10 @@ partner.get("/theatres/:id/sales", async (c) => {
     t.tickets += n;
     t.ticketPaise += b.ticketPaise;
     t.feePaise += b.feePaise;
+    if (b.channel === "counter") {
+      t.counterPaise += b.ticketPaise;
+      t.counterTickets += n;
+    }
     if (b.checkedInAt) t.checkedIn += n;
     const ps = perShow.get(b.showId) ?? { tickets: 0, ticketPaise: 0, checkedIn: 0 };
     ps.tickets += n;
@@ -832,6 +856,157 @@ partner.get("/theatres/:id/sales", async (c) => {
   }
   report.days = [...days].map(([date, d]) => ({ date, ...d }));
   return c.json(report);
+});
+
+// ---------- counter (box-office) sales ----------
+/**
+ * Walk-in customers buy at the theatre. Counter sales use the same seat object as online
+ * bookings, so a seat can never be sold twice. The theatre takes the money itself (no
+ * convenience fee), so counter sales are left out of payouts.
+ */
+async function counterShow(c: Context<AppEnv>) {
+  const user = await requireUser(c);
+  if (!user) return { res: c.json({ error: "unauthorized" }, 401) };
+  const db = c.get("db");
+  const show = await loadShow(db, c.req.param("id")!);
+  if (!show || !(await memberRole(db, user.id, show.theatre.id))) return { res: c.json({ error: "not_found" }, 404) };
+  const open = show.status === "scheduled" && Date.now() < show.startsAt.getTime() + COUNTER_SALES_UNTIL_MIN * MIN;
+  return { user, db, show, open };
+}
+
+partner.get("/shows/:id/counter", async (c) => {
+  const r = await counterShow(c);
+  if ("res" in r) return r.res;
+  const { show } = r;
+  return c.json({
+    id: show.id,
+    theatreId: show.theatre.id,
+    startsAt: show.startsAt.toISOString(),
+    status: show.status,
+    movieTitle: show.movie.title,
+    language: show.language,
+    format: show.format,
+    screenName: show.screen.name,
+    theatreName: show.theatre.name,
+    layout: show.screen.layout,
+    prices: show.prices,
+    demandPricing: show.demandPricing,
+    open: r.open,
+  } satisfies CounterShow);
+});
+
+partner.post("/shows/:id/hold", async (c) => {
+  const r = await counterShow(c);
+  if ("res" in r) return r.res;
+  if (!r.open) return c.json({ error: "counter_closed" }, 409);
+  const body = counterHoldSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  const valid = new Set(layoutSeatIds(r.show.screen.layout));
+  const unknown = body.data.seatIds.filter((id) => !valid.has(id));
+  if (unknown.length) return c.json({ error: "invalid_seats", unknown }, 400);
+  const result = await seatsFor(c.env, r.show.id).hold(r.user.id, body.data.seatIds);
+  if (!result.ok) return c.json({ error: result.reason, ...result }, 409);
+  const prices = effectivePrices(r.show.prices, r.show.demandPricing, result.soldAtHold ?? 0, valid.size);
+  return c.json({ ...result, prices } satisfies HoldResult);
+});
+
+partner.delete("/shows/:id/hold/:holdId", async (c) => {
+  const r = await counterShow(c);
+  if ("res" in r) return r.res;
+  const ok = await seatsFor(c.env, r.show.id).release(c.req.param("holdId"), r.user.id);
+  return c.json({ ok }, ok ? 200 : 404);
+});
+
+partner.post("/shows/:id/counter-sale", async (c) => {
+  const r = await counterShow(c);
+  if ("res" in r) return r.res;
+  const { user, db, show } = r;
+  const body = counterSaleSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  const d = body.data;
+
+  // A double tap on "Sold" gets the same ticket back instead of an error.
+  const [done] = await db
+    .select()
+    .from(s.bookings)
+    .where(and(eq(s.bookings.holdId, d.holdId), eq(s.bookings.soldByUserId, user.id), eq(s.bookings.channel, "counter")))
+    .limit(1);
+  if (done?.ticketCode && done.status === "confirmed")
+    return c.json({
+      bookingId: done.id,
+      ticketCode: done.ticketCode,
+      seats: done.seatIds,
+      totalPaise: done.totalPaise,
+      checkedIn: !!done.checkedInAt,
+    } satisfies CounterSaleResult);
+
+  if (!r.open) return c.json({ error: "counter_closed" }, 409);
+  const seatObj = seatsFor(c.env, show.id);
+  const hold = await seatObj.getHold(d.holdId, user.id);
+  if (!hold) return c.json({ error: "hold_expired" }, 409);
+
+  const types = layoutSeatTypes(show.screen.layout);
+  const prices = effectivePrices(show.prices, show.demandPricing, hold.soldAtHold, types.size);
+  const ticketAmountPaise = hold.seatIds.reduce((sum, id) => sum + (prices[types.get(id) ?? ""] ?? 0), 0);
+  if (ticketAmountPaise <= 0) return c.json({ error: "invalid_price" }, 500);
+
+  // 1. Seats: the seat object decides, exactly as for online bookings.
+  const seats = await seatObj.confirm(d.holdId, hold.seatIds);
+  if (!seats.ok) return c.json({ error: "seats_taken", unavailable: seats.conflict }, 409);
+
+  // 2. Database: the unique (show, seat) key is the final guard.
+  const bookingId = crypto.randomUUID();
+  const code = ticketCode();
+  const now = new Date();
+  try {
+    await db.transaction(async (tx) => {
+      const [sh] = await tx.select({ status: s.shows.status }).from(s.shows).where(eq(s.shows.id, show.id)).for("share");
+      if (sh?.status !== "scheduled") throw new ShowCancelled();
+      await tx.insert(s.bookings).values({
+        id: bookingId,
+        userId: null,
+        showId: show.id,
+        seatIds: hold.seatIds,
+        status: "confirmed",
+        channel: "counter",
+        ticketAmountPaise,
+        convenienceFeePaise: 0,
+        totalPaise: ticketAmountPaise,
+        pricesPaid: prices,
+        counterPaymentMethod: d.paymentMethod,
+        holdId: d.holdId,
+        ticketCode: code,
+        soldByUserId: user.id,
+        customerName: d.customerName || null,
+        customerPhone: d.customerPhone || null,
+        confirmedAt: now,
+        checkedInAt: d.checkIn ? now : null,
+      });
+      await tx.insert(s.bookedSeats).values(
+        hold.seatIds.map((seatId) => {
+          const seatType = types.get(seatId) ?? "unknown";
+          return { showId: show.id, seatId, bookingId, seatType, pricePaise: prices[seatType] ?? 0 };
+        }),
+      );
+    });
+  } catch (e) {
+    // Nothing was sold: free this sale's seats again, except any the database says another
+    // booking really has (only possible if the seat object and database disagreed).
+    const inDb = await db
+      .select({ seatId: s.bookedSeats.seatId })
+      .from(s.bookedSeats)
+      .where(and(eq(s.bookedSeats.showId, show.id), inArray(s.bookedSeats.seatId, hold.seatIds)));
+    const keep = new Set(inDb.map((x) => x.seatId));
+    await seatObj.unsell(hold.seatIds.filter((id) => !keep.has(id)));
+    if (e instanceof ShowCancelled) return c.json({ error: "show_cancelled" }, 409);
+    if ((e as { code?: string }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505")
+      return c.json({ error: "seats_taken" }, 409);
+    throw e;
+  }
+  return c.json(
+    { bookingId, ticketCode: code, seats: hold.seatIds, totalPaise: ticketAmountPaise, checkedIn: d.checkIn } satisfies CounterSaleResult,
+    201,
+  );
 });
 
 // ---------- gate check-in ----------

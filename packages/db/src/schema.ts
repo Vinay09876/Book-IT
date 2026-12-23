@@ -27,6 +27,7 @@ import {
   SHOW_FORMATS,
   THEATRE_MEMBER_ROLES,
   USER_ROLES,
+  type DemandPricing,
   type SeatLayout,
   type ShowPrices,
 } from "@bookit/shared";
@@ -223,6 +224,8 @@ export const shows = pgTable(
     format: showFormat().notNull().default("2D"),
     /** seatType -> price in paise */
     prices: jsonb().$type<ShowPrices>().notNull(),
+    /** Optional rule that raises prices as the show fills up (null = fixed prices). */
+    demandPricing: jsonb().$type<DemandPricing>(),
     status: showStatus().notNull().default("scheduled"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -252,6 +255,10 @@ export const bookings = pgTable(
     ticketAmountPaise: integer().notNull(),
     convenienceFeePaise: integer().notNull().default(0),
     totalPaise: integer().notNull(),
+    /** seat type -> price per seat this booking was charged (fixed when the seats were held). */
+    pricesPaid: jsonb().$type<ShowPrices>(),
+    /** Counter sales: cash, upi or card (taken by the theatre). */
+    counterPaymentMethod: text(),
     /** Hold id from the ShowSeats Durable Object. */
     holdId: text(),
     holdExpiresAt: timestamp({ withTimezone: true }),

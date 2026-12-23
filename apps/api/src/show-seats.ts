@@ -14,6 +14,8 @@ interface Hold {
   userId: string;
   seatIds: string[];
   expiresAt: number;
+  /** Seats already sold when this hold was made: fixes the demand-pricing price for it. */
+  soldAtHold?: number;
 }
 
 /**
@@ -181,19 +183,25 @@ export class ShowSeats extends DurableObject<Env> {
       userId,
       seatIds: unique,
       expiresAt: Date.now() + SEAT_HOLD_MS,
+      soldAtHold: this.sold.size,
     };
     this.addHoldToMemory(hold);
     await this.ctx.storage.put(`hold:${hold.id}`, hold);
     await this.scheduleAlarm();
     await this.broadcast();
-    return { ok: true, holdId: hold.id, seatIds: hold.seatIds, expiresAt: hold.expiresAt };
+    return { ok: true, holdId: hold.id, seatIds: hold.seatIds, expiresAt: hold.expiresAt, soldAtHold: hold.soldAtHold };
   }
 
   /** A user's active hold (for creating the booking and payment order). */
-  async getHold(holdId: string, userId: string): Promise<{ seatIds: string[]; expiresAt: number } | null> {
+  async getHold(
+    holdId: string,
+    userId: string,
+  ): Promise<{ seatIds: string[]; expiresAt: number; soldAtHold: number } | null> {
     await this.purgeExpired();
     const h = this.holds.get(holdId);
-    return h && h.userId === userId ? { seatIds: h.seatIds, expiresAt: h.expiresAt } : null;
+    return h && h.userId === userId
+      ? { seatIds: h.seatIds, expiresAt: h.expiresAt, soldAtHold: h.soldAtHold ?? this.sold.size }
+      : null;
   }
 
   async release(holdId: string, userId: string): Promise<boolean> {

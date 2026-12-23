@@ -218,9 +218,10 @@ export async function loadShow(db: AppEnv["Variables"]["db"], showId: string) {
       language: s.shows.language,
       format: s.shows.format,
       prices: s.shows.prices,
+      demandPricing: s.shows.demandPricing,
       status: s.shows.status,
       movie: { slug: s.movies.slug, title: s.movies.title, certificate: s.movies.certificate, durationMin: s.movies.durationMin },
-      theatre: { name: s.theatres.name, address: s.theatres.address, convenienceFeePaise: s.theatres.convenienceFeePaise },
+      theatre: { id: s.theatres.id, name: s.theatres.name, address: s.theatres.address, convenienceFeePaise: s.theatres.convenienceFeePaise },
       city: { name: s.cities.name, slug: s.cities.slug },
       screen: { name: s.screens.name, layout: s.screens.layout },
     })
