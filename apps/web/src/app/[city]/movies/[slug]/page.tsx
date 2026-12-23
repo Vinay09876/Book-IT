@@ -1,15 +1,13 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { formatPaise } from "@bookit/shared";
 import { AlreadyBooked } from "@/components/AlreadyBooked";
 import { ExpandableText } from "@/components/ExpandableText";
 import { Poster } from "@/components/Poster";
-import { ScrollRow } from "@/components/ScrollRow";
 import { getCity, getMovie, getShowtimes, type Movie } from "@/lib/api";
-import { dateParts, formatDuration, formatTime, posterPalette } from "@/lib/format";
+import { ShowtimesPicker } from "./ShowtimesPicker";
+import { dateParts, formatDuration, posterPalette } from "@/lib/format";
 import { absolute } from "@/lib/seo";
 
 type Props = PageProps<"/[city]/movies/[slug]">;
@@ -21,7 +19,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const url = `/${city.slug}/movies/${movie.slug}`;
   const description = `Book tickets for ${movie.title} (${movie.languages.join(", ")}) at theatres in ${city.name}. Pick your seats and pay securely.`;
   return {
-    title: `${movie.title} — tickets in ${city.name}`,
+    title: `${movie.title} movie tickets in ${city.name}`,
     description,
     alternates: { canonical: url },
     openGraph: {
@@ -255,64 +253,7 @@ async function ShowtimesSection({
         Showtimes in {cityName}
       </h2>
 
-      <ScrollRow as="nav" label="Choose date">
-        {data.dates.map((d) => {
-          const p = dateParts(d);
-          const on = d === selected;
-          return (
-            <Link
-              key={d}
-              href={`/${citySlug}/movies/${movie.slug}?date=${d}#showtimes`}
-              scroll={false}
-              aria-current={on ? "date" : undefined}
-              className={`flex min-h-[4.5rem] w-16 shrink-0 flex-col items-center justify-center rounded-xl border transition-colors ${
-                on ? "border-accent bg-accent text-on-accent" : "border-edge bg-panel text-fg2 hover:border-accent"
-              }`}
-            >
-              <span className="text-[11px] font-medium uppercase">{p.dow}</span>
-              <span className="text-xl leading-tight font-bold">{p.day}</span>
-              <span className="text-[10px]">{p.month}</span>
-            </Link>
-          );
-        })}
-      </ScrollRow>
-
-      {data.theatres.length === 0 ? (
-        <p className="rounded-xl border border-edge bg-panel p-5 text-fg2">No shows on this date. Pick another date above.</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {data.theatres.map((t) => (
-            <li key={t.id} className="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-5 md:flex-row md:items-start md:gap-8">
-              <div className="flex items-start gap-3 md:w-72 md:shrink-0">
-                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-raised text-accent-soft" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="3" y="5" width="18" height="12" rx="2" />
-                    <path d="M8 21h8M12 17v4" />
-                  </svg>
-                </span>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-semibold text-white">{t.name}</span>
-                  <span className="text-xs text-muted">{t.address}</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {t.shows.map((s) => (
-                  <Link
-                    key={s.id}
-                    href={`/shows/${s.id}`}
-                    className="flex min-h-12 min-w-28 flex-col items-center justify-center rounded-xl border border-[#3B5BA8] px-3 py-1.5 text-white transition-colors hover:border-accent hover:bg-raised"
-                  >
-                    <span className="text-sm font-semibold">{formatTime(s.startsAt)}</span>
-                    <span className="text-[10px] text-muted">
-                      {s.language} {s.format} · from {formatPaise(s.minPricePaise)}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ShowtimesPicker key={selected} initial={data} slug={movie.slug} citySlug={citySlug} />
     </section>
   );
 }

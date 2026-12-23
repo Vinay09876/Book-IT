@@ -4,11 +4,25 @@ import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
 import { RedirectToSavedCity } from "@/components/CityMemory";
 import { getCities } from "@/lib/api";
+import { SITE_URL } from "@/lib/seo";
+import type { Metadata } from "next";
 import { CityPicker } from "./CityPicker";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Tells search engines the site's name (shown in results instead of the bare address). */
+const siteJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "Book It",
+  url: SITE_URL,
+  description: "Book movie tickets at theatres near you. Pick your seats, pay securely, get your ticket instantly.",
+}).replace(/</g, "\\u003c");
 
 export default function ChooseCity() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-8 px-6 py-12">
         <Logo />
         <div className="flex flex-col gap-2">

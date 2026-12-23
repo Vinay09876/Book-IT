@@ -55,6 +55,8 @@ function Editor({ theatreId, screen }: { theatreId: string; screen?: ScreenData 
   const router = useRouter();
   const [name, setName] = useState(screen?.name ?? "");
   const [grid, setGrid] = useState<Grid>(() => (screen ? fromLayout(screen.layout) : PRESETS[1].make()));
+  /** The size picked under "Start from" (a new screen starts as Medium). */
+  const [preset, setPreset] = useState<string | null>(screen ? null : PRESETS[1].label);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -165,15 +167,20 @@ function Editor({ theatreId, screen }: { theatreId: string; screen?: ScreenData 
         <div className="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-4 sm:p-5">
           {!screen && (
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-fg2">Start from</span>
+              <span className="text-sm font-medium text-fg2">Start from a ready-made layout, then change it below</span>
               <div className="flex flex-wrap gap-2">
                 {PRESETS.map((p) => (
                   <button
                     key={p.label}
                     type="button"
-                    onClick={() => setGrid(p.make())}
-                    className="min-h-11 rounded-full border border-edge bg-raised px-4 text-sm text-fg hover:border-accent"
+                    aria-pressed={preset === p.label}
+                    onClick={() => {
+                      setGrid(p.make());
+                      setPreset(p.label);
+                    }}
+                    className="min-h-11 rounded-full border border-edge bg-raised px-4 text-sm text-fg hover:border-accent aria-[pressed=true]:border-accent aria-[pressed=true]:bg-accent aria-[pressed=true]:font-semibold aria-[pressed=true]:text-on-accent"
                   >
+                    {preset === p.label && "✓ "}
                     {p.label}
                   </button>
                 ))}
