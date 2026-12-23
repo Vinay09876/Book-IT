@@ -101,7 +101,7 @@ function AddStaff({ theatreId, onAdded }: { theatreId: string; onAdded: (m: Thea
           onChange={(e) => setEmail(e.target.value)}
           aria-invalid={!!error}
           aria-describedby="staff-hint"
-          className="h-12 min-w-0 flex-1 rounded-xl border border-edge bg-field px-4 text-fg aria-[invalid=true]:border-red-400"
+          className="h-12 w-full min-w-0 rounded-xl border border-edge bg-field px-4 text-fg aria-[invalid=true]:border-red-400 sm:flex-1"
         />
         <button
           type="submit"

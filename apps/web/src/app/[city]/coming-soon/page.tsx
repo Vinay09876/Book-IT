@@ -10,7 +10,7 @@ type Props = PageProps<"/[city]/coming-soon">;
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const city = await getCity((await props.params).city);
-  return city ? { title: `Upcoming movies in ${city.name}` } : {};
+  return city ? { title: `Upcoming movies in ${city.name}`, alternates: { canonical: `/${city.slug}/coming-soon` } } : {};
 }
 
 export default function ComingSoonPage(props: Props) {

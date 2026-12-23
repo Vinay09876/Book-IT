@@ -131,6 +131,11 @@ export const theatres = pgTable(
     status: theatreStatus().notNull().default("pending"),
     /** Convenience fee charged per ticket for this theatre, in paise. */
     convenienceFeePaise: integer().notNull().default(0),
+    /** Bank account for weekly payouts (set by the owner in the Partner Panel). */
+    payoutAccountName: text(),
+    payoutAccountNumber: text(),
+    payoutIfsc: text(),
+    payoutDetailsUpdatedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -293,6 +298,32 @@ export const bookedSeats = pgTable(
     pricePaise: integer().notNull(),
   },
   (t) => [primaryKey({ columns: [t.showId, t.seatId] }), index("booked_seats_booking_idx").on(t.bookingId)],
+);
+
+/**
+ * Money sent to a theatre for one week of shows (Monday to Sunday, India time). Recorded by an
+ * admin after making the bank transfer; one row per theatre and week.
+ */
+export const payouts = pgTable(
+  "payouts",
+  {
+    id: id(),
+    theatreId: uuid()
+      .notNull()
+      .references(() => theatres.id),
+    /** Monday of the week (India date). */
+    weekStart: date().notNull(),
+    amountPaise: integer().notNull(),
+    tickets: integer().notNull(),
+    /** Bank transfer reference (UTR). */
+    reference: text(),
+    /** Last 4 digits of the account the money went to. */
+    accountLast4: text(),
+    paidByUserId: uuid().references(() => users.id),
+    paidAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("payouts_theatre_week_uq").on(t.theatreId, t.weekStart)],
 );
 
 /** Raw payment webhook events. Unique event id makes webhook handling idempotent. */

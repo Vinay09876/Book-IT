@@ -1,9 +1,15 @@
 import type { MetadataRoute } from "next";
+import { INDEXING, SITE_URL } from "@/lib/seo";
 
 /**
- * PRE-LAUNCH: the site is a private test version (sample theatres, test payments),
- * so search engines are asked not to index it. At launch (PLAN.md Phase 3), allow "/" and add the sitemap.
+ * Before launch the site is a private test version, so search engines are asked to stay away
+ * (see lib/seo.ts). After launch: customer pages are open; accounts, booking and partner areas aren't.
  */
 export default function robots(): MetadataRoute.Robots {
-  return { rules: [{ userAgent: "*", disallow: "/" }] };
+  if (!INDEXING) return { rules: [{ userAgent: "*", disallow: "/" }] };
+  return {
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/partner", "/admin", "/bookings", "/shows/", "/login"] }],
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
+  };
 }

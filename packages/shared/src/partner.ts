@@ -78,6 +78,16 @@ export const MAX_SHOWS_PER_REQUEST = 120;
 export const MIN_PRICE_PAISE = 1_000;
 export const MAX_PRICE_PAISE = 500_000;
 
+/** seat type -> price in paise */
+const pricesSchema = z.record(
+  z.string(),
+  z
+    .number()
+    .int()
+    .min(MIN_PRICE_PAISE, { error: "At least ₹10" })
+    .max(MAX_PRICE_PAISE, { error: "At most ₹5,000" }),
+);
+
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Pick a date" });
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Enter a time like 18:30" });
 
@@ -91,14 +101,7 @@ export const scheduleShowsSchema = z
     dates: z.array(isoDate).min(1, { error: "Pick at least one date" }).max(SCHEDULE_DAYS_AHEAD),
     times: z.array(hhmm).min(1, { error: "Add at least one show time" }).max(10),
     /** seat type -> price in paise; must cover every seat type of the screen. */
-    prices: z.record(
-      z.string(),
-      z
-        .number()
-        .int()
-        .min(MIN_PRICE_PAISE, { error: "At least ₹10" })
-        .max(MAX_PRICE_PAISE, { error: "At most ₹5,000" }),
-    ),
+    prices: pricesSchema,
   })
   .refine((v) => new Set(v.dates).size * new Set(v.times).size <= MAX_SHOWS_PER_REQUEST, {
     error: `At most ${MAX_SHOWS_PER_REQUEST} shows at a time. Pick fewer dates or times.`,
@@ -249,3 +252,76 @@ export interface TheatreMember {
   signedIn: boolean;
   addedAt: string;
 }
+
+// ---------- editing prices ----------
+/** PATCH /partner/shows/:id/prices. Tickets already sold keep the price the customer paid. */
+export const editPricesSchema = z.object({
+  prices: pricesSchema,
+  /** Also change every later show of the same movie on the same screen that hasn't started. */
+  alsoLaterShows: z.boolean().default(false),
+});
+export type EditPricesInput = z.infer<typeof editPricesSchema>;
+
+// ---------- payouts ----------
+/**
+ * How theatres are paid: they get 100% of the ticket price (Book It keeps the convenience fee and
+ * pays the payment gateway's charges from it). Paid weekly: each Monday, for the shows of the
+ * previous Monday–Sunday (India time).
+ */
+export const PAYOUT_WEEKS_SHOWN = 12;
+
+export const bankDetailsSchema = z.object({
+  accountName: z.string().trim().min(2, { error: "Enter the name on the bank account" }).max(80),
+  accountNumber: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .pipe(z.string().regex(/^\d{9,18}$/, { error: "Enter the account number (9 to 18 digits)" })),
+  ifsc: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .pipe(z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, { error: "Enter the 11-character IFSC, e.g. SBIN0001234" })),
+});
+export type BankDetailsInput = z.infer<typeof bankDetailsSchema>;
+
+/** Bank details as shown back to the owner (account number masked). */
+export interface BankDetails {
+  accountName: string;
+  accountLast4: string;
+  ifsc: string;
+  updatedAt: string;
+}
+
+/** One week of a theatre's ticket money. */
+export interface PayoutWeek {
+  /** Monday of the week (India date). */
+  weekStart: string;
+  tickets: number;
+  /** Ticket money owed for that week's shows. */
+  amountPaise: number;
+  /** True once the week is over (it can be paid). */
+  complete: boolean;
+  paid: { amountPaise: number; reference: string | null; paidAt: string; accountLast4: string | null } | null;
+}
+
+/** GET /partner/theatres/:id/payouts */
+export interface PartnerPayouts {
+  bank: BankDetails | null;
+  weeks: PayoutWeek[];
+}
+
+/** GET /admin/payouts: one row per theatre and week with money owed or paid. */
+export interface AdminPayoutRow extends PayoutWeek {
+  theatre: { id: string; name: string; city: string };
+  owner: { email: string; name: string | null } | null;
+  /** Full details, for making the bank transfer. */
+  bank: { accountName: string; accountNumber: string; ifsc: string; updatedAt: string } | null;
+}
+
+export const markPaidSchema = z.object({
+  theatreId: z.uuid(),
+  weekStart: isoDate,
+  /** The bank transfer's reference (UTR), so both sides can trace it. */
+  reference: z.string().trim().min(4, { error: "Enter the transfer reference (UTR)" }).max(40),
+});

@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { cache } from "hono/cache";
 import { holdSeatsRequestSchema, layoutSeatIds } from "@bookit/shared";
 import { cleanup } from "./cleanup";
+import { dailyReports } from "./daily-report";
 import { withDb } from "./db";
 import { admin } from "./routes/admin";
 import { auth } from "./routes/auth";
@@ -14,6 +15,9 @@ import { readSession } from "./session";
 import type { AppEnv, Bindings } from "./types";
 
 export { ShowSeats } from "./show-seats";
+
+/** 02:30 UTC = 08:00 in India. Must match wrangler.jsonc. */
+const DAILY_REPORT_CRON = "30 2 * * *";
 
 const app = new Hono<AppEnv>();
 
@@ -107,8 +111,8 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  /** Hourly cron (wrangler.jsonc "triggers"): database housekeeping. */
-  scheduled(_event, env, ctx) {
-    ctx.waitUntil(cleanup(env));
+  /** Crons (wrangler.jsonc "triggers"): hourly housekeeping, and the owners' 8 AM (India) report. */
+  scheduled(event, env, ctx) {
+    ctx.waitUntil(event.cron === DAILY_REPORT_CRON ? dailyReports(env) : cleanup(env));
   },
 } satisfies ExportedHandler<Bindings>;

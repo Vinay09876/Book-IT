@@ -10,6 +10,7 @@ import { Poster } from "@/components/Poster";
 import { ScrollRow } from "@/components/ScrollRow";
 import { getCity, getMovie, getShowtimes, type Movie } from "@/lib/api";
 import { dateParts, formatDuration, formatTime, posterPalette } from "@/lib/format";
+import { absolute } from "@/lib/seo";
 
 type Props = PageProps<"/[city]/movies/[slug]">;
 
@@ -17,10 +18,42 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const { city: c, slug } = await props.params;
   const [city, movie] = await Promise.all([getCity(c), getMovie(slug)]);
   if (!city || !movie) return {};
+  const url = `/${city.slug}/movies/${movie.slug}`;
+  const description = `Book tickets for ${movie.title} (${movie.languages.join(", ")}) at theatres in ${city.name}. Pick your seats and pay securely.`;
   return {
     title: `${movie.title} — tickets in ${city.name}`,
-    description: `Book tickets for ${movie.title} (${movie.languages.join(", ")}) at theatres in ${city.name}.`,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      type: "video.movie",
+      title: `${movie.title} — book tickets in ${city.name}`,
+      description,
+      url,
+      ...(movie.posterUrl ? { images: [{ url: movie.posterUrl, alt: `${movie.title} poster` }] } : {}),
+    },
   };
+}
+
+/** Structured data so search engines understand the page is about this film (schema.org Movie). */
+function MovieJsonLd({ movie, url }: { movie: Movie; url: string }) {
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "Movie",
+    name: movie.title,
+    url: absolute(url),
+    ...(movie.posterUrl ? { image: absolute(movie.posterUrl) } : {}),
+    ...(movie.synopsis ? { description: movie.synopsis.slice(0, 300) } : {}),
+    ...(movie.releaseDate ? { datePublished: movie.releaseDate } : {}),
+    duration: `PT${Math.floor(movie.durationMin / 60)}H${movie.durationMin % 60}M`,
+    ...(movie.genres.length ? { genre: movie.genres } : {}),
+    inLanguage: movie.languages,
+    ...(movie.certificate ? { contentRating: `CBFC ${movie.certificate}` } : {}),
+    director: movie.cast.filter((c) => c.role === "Director").map((c) => ({ "@type": "Person", name: c.name })),
+    actor: movie.cast.filter((c) => c.role !== "Director").slice(0, 8).map((c) => ({ "@type": "Person", name: c.name })),
+    ...(movie.trailerUrl ? { trailer: { "@type": "VideoObject", name: `${movie.title} trailer`, embedUrl: movie.trailerUrl } } : {}),
+  };
+  // "<" is escaped so text from the database can't close the script tag.
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
 }
 
 export default function MoviePage(props: Props) {
@@ -39,6 +72,7 @@ async function MovieContent({ params, searchParams }: Pick<Props, "params" | "se
 
   return (
     <main className="flex w-full flex-col">
+      <MovieJsonLd movie={movie} url={`/${city.slug}/movies/${movie.slug}`} />
       <MovieHero movie={movie} />
       <AlreadyBooked movieSlug={movie.slug} movieTitle={movie.title} />
       {movie.synopsis && <AboutMovie synopsis={movie.synopsis} source={movie.synopsisSource} />}

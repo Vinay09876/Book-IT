@@ -7,7 +7,7 @@ import type { CancelShowResult, PartnerShow, PartnerTheatre } from "@bookit/shar
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { ScrollRow } from "@/components/ScrollRow";
 import { dateParts, formatTime } from "@/lib/format";
-import { api, errorMessage } from "@/lib/partner-api";
+import { api, ApiError, errorMessage } from "@/lib/partner-api";
 import { istToday, istYmd, nextDates, rupees } from "./dates";
 
 const DAYS = 14;
@@ -135,6 +135,10 @@ function Schedule({ theatreId }: { theatreId: string }) {
                             setNotice(text);
                             setVersion((v) => v + 1);
                           }}
+                          onPricesChanged={(text) => {
+                            setNotice(text);
+                            setVersion((v) => v + 1);
+                          }}
                         />
                       ))}
                   </ul>
@@ -150,10 +154,23 @@ function Schedule({ theatreId }: { theatreId: string }) {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owner: boolean; now: number; onCancelled: (notice: string) => void }) {
+function ShowRow({
+  show: s,
+  owner,
+  now,
+  onCancelled,
+  onPricesChanged,
+}: {
+  show: PartnerShow;
+  owner: boolean;
+  now: number;
+  onCancelled: (notice: string) => void;
+  onPricesChanged: (notice: string) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<CancelShowResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const started = new Date(s.startsAt).getTime() <= now;
   const cancelled = s.status === "cancelled";
 
@@ -213,7 +230,17 @@ function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owne
             <span className="font-semibold text-white">{s.sold}</span> / {s.screen.capacity} sold
           </span>
         )}
-        {owner && !started && !cancelled && (
+        {owner && !started && !cancelled && !editing && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            disabled={busy}
+            className="min-h-11 rounded-xl border border-edge px-4 text-sm font-semibold text-fg hover:border-accent disabled:opacity-60"
+          >
+            Edit prices
+          </button>
+        )}
+        {owner && !started && !cancelled && !editing && (
           <button
             type="button"
             onClick={cancel}
@@ -229,11 +256,91 @@ function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owne
         )}
         {started && !cancelled && <span className="text-sm text-muted">Started</span>}
       </div>
+      {editing && (
+        <PriceEditor
+          show={s}
+          onClose={() => setEditing(false)}
+          onSaved={(n) => {
+            setEditing(false);
+            onPricesChanged(n === 1 ? `New prices saved for ${s.movie.title} at ${formatTime(s.startsAt)}.` : `New prices saved for ${n} shows of ${s.movie.title}.`);
+          }}
+        />
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-300 sm:basis-full">
           {error}
         </p>
       )}
     </li>
+  );
+}
+
+const label = (key: string) => `${key[0]!.toUpperCase()}${key.slice(1)}`;
+
+/** Change a show's prices. Tickets already sold keep what the customer paid. */
+function PriceEditor({ show: s, onClose, onSaved }: { show: PartnerShow; onClose: () => void; onSaved: (updated: number) => void }) {
+  const [values, setValues] = useState(() => Object.fromEntries(Object.entries(s.prices).map(([k, p]) => [k, String(p / 100)])));
+  const [later, setLater] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setErrors({});
+    setError(null);
+    try {
+      const prices = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.round(Number(v) * 100) || 0]));
+      const r = await api<{ updated: number }>(`/partner/shows/${s.id}/prices`, { method: "PATCH", body: { prices, alsoLaterShows: later } });
+      onSaved(r.updated);
+    } catch (err) {
+      const out: Record<string, string> = {};
+      if (err instanceof ApiError) for (const d of err.details ?? []) if (d.path?.[0] === "prices") out[String(d.path[1])] ??= d.message;
+      setErrors(out);
+      setError(Object.keys(out).length ? null : errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="flex flex-col gap-3 border-t border-line pt-3 sm:basis-full" noValidate>
+      <div className="flex flex-wrap gap-3">
+        {Object.keys(values).map((k) => (
+          <label key={k} className="flex flex-col gap-1">
+            <span className="text-sm text-fg2">{label(k)} (₹)</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={10}
+              max={5000}
+              value={values[k]}
+              onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
+              aria-invalid={!!errors[k]}
+              className="h-11 w-28 rounded-xl border border-edge bg-field px-3 text-fg aria-[invalid=true]:border-red-400"
+            />
+            {errors[k] && <span className="text-xs text-red-300">{errors[k]}</span>}
+          </label>
+        ))}
+      </div>
+      <label className="flex min-h-11 items-center gap-3 text-sm text-fg">
+        <input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} className="size-5 accent-accent" />
+        Also change every later show of {s.movie.title} on {s.screen.name}
+      </label>
+      <p className="text-sm text-muted">Customers who already booked keep the price they paid.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-accent px-5 font-semibold text-on-accent hover:bg-accent-soft disabled:opacity-60">
+          {busy ? "Saving…" : "Save prices"}
+        </button>
+        <button type="button" onClick={onClose} disabled={busy} className="min-h-11 px-3 text-sm font-semibold text-muted hover:text-white">
+          Cancel
+        </button>
+        {error && (
+          <span role="alert" className="text-sm text-red-300">
+            {error}
+          </span>
+        )}
+      </div>
+    </form>
   );
 }

@@ -15,6 +15,9 @@
  *   POST /partner/theatres/:id/shows        schedule one movie on one screen for dates × times (owner)
  *   POST /partner/shows/:id/cancel          cancel a show; its customers get full refunds (owner)
  *   POST /partner/shows/:id/refunds         send the next few refunds for a cancelled show (owner)
+ *   PATCH /partner/shows/:id/prices         change prices (optionally of later shows too) (owner)
+ *   GET  /partner/theatres/:id/payouts      bank details (masked) and weekly payouts (owner)
+ *   PUT  /partner/theatres/:id/bank         set the payout bank account (owner)
  *   GET  /partner/theatres/:id/members      owner and staff (owner)
  *   POST /partner/theatres/:id/members      add staff by email (owner)
  *   DELETE /partner/theatres/:id/members/:userId  remove staff (owner)
@@ -26,6 +29,10 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql
 import { schema as s } from "@bookit/db";
 import {
   addStaffSchema,
+  bankDetailsSchema,
+  editPricesSchema,
+  PAYOUT_WEEKS_SHOWN,
+  type PartnerPayouts,
   checkinSchema,
   MAX_STAFF_PER_THEATRE,
   type CancelShowResult,
@@ -46,8 +53,10 @@ import {
   type ScheduleResult,
   type SchedulableMovie,
 } from "@bookit/shared";
+import { DAY, istToUtc, istToday, MIN } from "../dates";
 import { withDb, type Db } from "../db";
-import { sendStaffInvite } from "../email";
+import { sendBankChanged, sendStaffInvite } from "../email";
+import { mergeWeeks, owedByWeek, paidByWeek, recentWeeks } from "../payouts";
 import { refundCancelledBookings } from "../refunds";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
@@ -283,13 +292,8 @@ partner.put("/screens/:id", async (c) => {
 });
 
 // ---------- movies & shows ----------
-const MIN = 60_000;
-const DAY = 24 * 60 * MIN;
 /** Booking closes when a show starts, so a new show must start a little after now. */
 const MIN_LEAD_MIN = 15;
-/** A wall-clock date and time in India as a UTC Date. */
-const istToUtc = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
-const istToday = () => new Date(Date.now() + 330 * MIN).toISOString().slice(0, 10);
 
 partner.get("/movies", async (c) => {
   const user = await requireUser(c);
@@ -466,7 +470,14 @@ partner.post("/theatres/:id/shows", async (c) => {
 async function ownedShow(db: Db, userId: string, showId: string) {
   if (!uuid.test(showId)) return { error: "not_found" as const };
   const [show] = await db
-    .select({ theatreId: s.shows.theatreId, status: s.shows.status, startsAt: s.shows.startsAt })
+    .select({
+      id: s.shows.id,
+      theatreId: s.shows.theatreId,
+      status: s.shows.status,
+      startsAt: s.shows.startsAt,
+      screenId: s.shows.screenId,
+      movieId: s.shows.movieId,
+    })
     .from(s.shows)
     .where(eq(s.shows.id, showId));
   const role = show ? await memberRole(db, userId, show.theatreId) : null;
@@ -523,6 +534,102 @@ partner.post("/shows/:id/refunds", async (c) => {
   if (found.show.status !== "cancelled") return c.json({ error: "show_not_cancelled" }, 409);
   const { remaining } = await refundCancelledBookings(c.env, db, { showId: id });
   return c.json({ ok: true, bookings: await cancelledBookings(db, id), remaining } satisfies CancelShowResult);
+});
+
+/** Change ticket prices. Tickets already sold keep what the customer paid. */
+partner.patch("/shows/:id/prices", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const found = await ownedShow(db, user.id, c.req.param("id"));
+  if ("error" in found) return c.json({ error: found.error }, found.error === "owner_only" ? 403 : 404);
+  const { show } = found;
+  if (show.status !== "scheduled") return c.json({ error: "show_cancelled" }, 409);
+  if (show.startsAt.getTime() <= Date.now()) return c.json({ error: "show_started" }, 409);
+  const body = editPricesSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+
+  const [screen] = await db.select({ layout: s.screens.layout }).from(s.screens).where(eq(s.screens.id, show.screenId));
+  const prices: Record<string, number> = {};
+  for (const t of screen!.layout.seatTypes) {
+    const p = body.data.prices[t.key];
+    if (p === undefined) return c.json({ error: "invalid_body", details: [{ path: ["prices", t.key], message: `Set a price for ${t.label} seats` }] }, 400);
+    prices[t.key] = p;
+  }
+  const updated = await db
+    .update(s.shows)
+    .set({ prices, updatedAt: new Date() })
+    .where(
+      body.data.alsoLaterShows
+        ? and(
+            eq(s.shows.screenId, show.screenId),
+            eq(s.shows.movieId, show.movieId),
+            eq(s.shows.status, "scheduled"),
+            gte(s.shows.startsAt, show.startsAt),
+            gt(s.shows.startsAt, new Date()),
+          )
+        : eq(s.shows.id, show.id),
+    )
+    .returning({ id: s.shows.id });
+  return c.json({ updated: updated.length });
+});
+
+// ---------- payouts ----------
+const ownerOnly = async (c: Context<AppEnv>) => {
+  const user = await requireUser(c);
+  if (!user) return { res: c.json({ error: "unauthorized" }, 401) };
+  const theatreId = c.req.param("id")!;
+  const role = await memberRole(c.get("db"), user.id, theatreId);
+  if (!role) return { res: c.json({ error: "not_found" }, 404) };
+  if (role !== "owner") return { res: c.json({ error: "owner_only" }, 403) };
+  return { user, theatreId };
+};
+
+partner.get("/theatres/:id/payouts", async (c) => {
+  const o = await ownerOnly(c);
+  if ("res" in o) return o.res;
+  const db = c.get("db");
+  const [t] = await db
+    .select({
+      accountName: s.theatres.payoutAccountName,
+      accountNumber: s.theatres.payoutAccountNumber,
+      ifsc: s.theatres.payoutIfsc,
+      updatedAt: s.theatres.payoutDetailsUpdatedAt,
+    })
+    .from(s.theatres)
+    .where(eq(s.theatres.id, o.theatreId));
+  const { from, to } = recentWeeks(PAYOUT_WEEKS_SHOWN);
+  const [owed, paid] = await Promise.all([owedByWeek(db, from, to, [o.theatreId]), paidByWeek(db, from, to, [o.theatreId])]);
+  const weeks = [...(mergeWeeks(owed, paid).get(o.theatreId)?.values() ?? [])].sort((a, b) => b.weekStart.localeCompare(a.weekStart));
+  return c.json({
+    bank:
+      t?.accountNumber && t.accountName && t.ifsc
+        ? { accountName: t.accountName, accountLast4: t.accountNumber.slice(-4), ifsc: t.ifsc, updatedAt: (t.updatedAt ?? new Date()).toISOString() }
+        : null,
+    weeks,
+  } satisfies PartnerPayouts);
+});
+
+partner.put("/theatres/:id/bank", async (c) => {
+  const o = await ownerOnly(c);
+  if ("res" in o) return o.res;
+  const body = bankDetailsSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  const d = body.data;
+  const db = c.get("db");
+  const [t] = await db
+    .update(s.theatres)
+    .set({ payoutAccountName: d.accountName, payoutAccountNumber: d.accountNumber, payoutIfsc: d.ifsc, payoutDetailsUpdatedAt: new Date() })
+    .where(eq(s.theatres.id, o.theatreId))
+    .returning({ name: s.theatres.name });
+  // Where the money goes is the most sensitive setting: always tell the owner it changed.
+  const origin = c.env.WEB_ORIGINS.split(",")[0]!.trim();
+  c.executionCtx.waitUntil(
+    sendBankChanged(c.env, o.user.email, t!.name, d.accountNumber.slice(-4), `${origin}/partner/payouts?theatre=${o.theatreId}`).catch((e) =>
+      console.error("Bank change email failed", e),
+    ),
+  );
+  return c.json({ ok: true });
 });
 
 // ---------- staff ----------

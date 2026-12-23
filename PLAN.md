@@ -130,15 +130,15 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Partner sign-up → admin approval (/partner/apply, /admin; owner emailed on approve/reject/pause; fee set on approval)
 - [x] Theatre profile, screens, **seat-layout builder** (/partner/theatre, /partner/screen; seats lock while shows are scheduled)
 - [x] Admin movies (/admin/movies): Wikidata search + auto-fill, Wikipedia description with credit, add/edit, status (now showing / coming soon / hidden / archived); running time locked while shows are scheduled. TODO: poster upload (needs R2)
-- [x] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type (/partner/shows; clash check with 15-min gap; cancelling a booked show refunds every customer in full + emails them: panel sends refunds in batches of 10, hourly cron finishes the rest; TODO: edit prices)
+- [x] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type (/partner/shows; clash check with 15-min gap; cancelling a booked show refunds every customer in full + emails them: panel sends refunds in batches of 10, hourly cron finishes the rest; edit prices for one show or all later shows of that movie on that screen)
 - [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
 - [x] QR scanner check-in (works in a phone browser) (/partner/scan; camera via BarcodeDetector or jsQR, or typed code; one admit per ticket)
-- [x] Reports: sales by show/day (/partner/sales). Staff accounts (/partner/staff: owner adds by email; staff see shows + scan only). TODO: settlement/payout summary, daily sales email
+- [x] Reports: sales by show/day (/partner/sales). Staff accounts (/partner/staff: owner adds by email; staff see shows + scan only). Daily 8 AM report email to owners (cron 30 2 * * *; Resend free = 100 emails/day). Payouts: theatre gets 100% of ticket price, Book It keeps the convenience fee and pays gateway charges; weekly (Mon–Sun shows, paid Monday); owner adds bank account at /partner/payouts, admin transfers and records the UTR at /admin/payouts. TODO: automate transfers with Razorpay Route after KYC
 
 ### Phase 3 — Go live
 - [ ] Razorpay KYC → live keys
 - [ ] Legal pages: Terms, Privacy, Refund & Cancellation, Contact
-- [ ] SEO: metadata, Open Graph, sitemap.xml, robots.txt, JSON-LD (Movie, Event)
+- [x] SEO: metadata, canonical URLs, Open Graph, sitemap.xml, robots.txt, Movie JSON-LD. Hidden from Google until launch: flip ALLOW_INDEXING in apps/web/scripts/deploy.mjs
 - [ ] Google Search Console verification + sitemap submission
 - [ ] Final KT for the owner: folder structure, every page, roles, admin powers, day-to-day running (when the project is finished)
 - [ ] Monitoring: Cloudflare analytics, error logging

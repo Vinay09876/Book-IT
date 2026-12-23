@@ -11,7 +11,12 @@ import { formatDuration, posterPalette } from "@/lib/format";
 export async function generateMetadata(props: PageProps<"/[city]">): Promise<Metadata> {
   const city = await getCity((await props.params).city);
   return city
-    ? { title: `Movies in ${city.name}`, description: `Book movie tickets in ${city.name}. See what's showing and pick your seats.` }
+    ? {
+        title: `Movies in ${city.name}`,
+        description: `Book movie tickets in ${city.name}. See what's showing and pick your seats.`,
+        alternates: { canonical: `/${city.slug}` },
+        openGraph: { title: `Movies in ${city.name} | Book It`, url: `/${city.slug}` },
+      }
     : {};
 }
 

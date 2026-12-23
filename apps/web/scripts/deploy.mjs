@@ -13,7 +13,13 @@ if (existsSync(posters) && readdirSync(posters).length) {
   process.exit(1);
 }
 
-const env = { ...process.env, NEXT_PUBLIC_API_URL: "https://api.bookit.vinaycode.com" };
+// LAUNCH SWITCH: set to true (then deploy) to let Google index the site. See src/lib/seo.ts.
+const ALLOW_INDEXING = false;
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_API_URL: "https://api.bookit.vinaycode.com",
+  NEXT_PUBLIC_ALLOW_INDEXING: String(ALLOW_INDEXING),
+};
 for (const cmd of ["npx opennextjs-cloudflare build", "npx opennextjs-cloudflare deploy"]) {
   console.log(`\n> ${cmd}`);
   execSync(cmd, { stdio: "inherit", env });

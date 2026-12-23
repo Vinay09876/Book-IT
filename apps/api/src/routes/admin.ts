@@ -9,6 +9,8 @@
  *   PATCH /admin/movies/:id                 edit a movie
  *   GET  /admin/wikidata/search?q=          find a film on Wikidata (free, CC0 data)
  *   GET  /admin/wikidata/:qid               a filled-in movie form from Wikidata + Wikipedia
+ *   GET  /admin/payouts                     money owed to / paid to each theatre, per week (last 8 weeks)
+ *   POST /admin/payouts                     { theatreId, weekStart, reference }: record a bank transfer
  */
 import { Hono } from "hono";
 import { and, count, desc, eq, gt, ilike, inArray, ne, sql } from "drizzle-orm";
@@ -16,7 +18,9 @@ import { z } from "zod";
 import { schema as s } from "@bookit/db";
 import {
   fetchFilm,
+  markPaidSchema,
   movieInputSchema,
+  type AdminPayoutRow,
   MOVIE_STATUSES,
   searchFilms,
   wikipediaIntro,
@@ -26,7 +30,9 @@ import {
   type WikidataHit,
 } from "@bookit/shared";
 import { withDb, type Db } from "../db";
-import { sendTheatreStatus } from "../email";
+import { addDays, mondayOf } from "../dates";
+import { sendPayoutSent, sendTheatreStatus } from "../email";
+import { mergeWeeks, owedByWeek, paidByWeek, recentWeeks, weekComplete } from "../payouts";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
 
@@ -300,4 +306,100 @@ admin.get("/wikidata/:qid", async (c) => {
     trailerUrl: null,
   };
   return c.json(draft);
+});
+
+// ---------- payouts ----------
+const weekLabel = (monday: string) => {
+  const f = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
+  return `${f.format(new Date(`${monday}T00:00:00Z`))} – ${f.format(new Date(`${addDays(monday, 6)}T00:00:00Z`))}`;
+};
+
+/** Every theatre's money per week (last 8 weeks, newest first), with bank details to pay it. */
+admin.get("/payouts", async (c) => {
+  const db = c.get("db");
+  const { from, to } = recentWeeks(8);
+  const [owed, paid] = await Promise.all([owedByWeek(db, from, to), paidByWeek(db, from, to)]);
+  const merged = mergeWeeks(owed, paid);
+  const ids = [...merged.keys()];
+  if (!ids.length) return c.json({ rows: [] });
+  const theatres = await db
+    .select({
+      id: s.theatres.id,
+      name: s.theatres.name,
+      city: s.cities.name,
+      accountName: s.theatres.payoutAccountName,
+      accountNumber: s.theatres.payoutAccountNumber,
+      ifsc: s.theatres.payoutIfsc,
+      updatedAt: s.theatres.payoutDetailsUpdatedAt,
+      ownerEmail: s.users.email,
+      ownerName: s.users.name,
+    })
+    .from(s.theatres)
+    .innerJoin(s.cities, eq(s.cities.id, s.theatres.cityId))
+    .leftJoin(s.theatreMembers, and(eq(s.theatreMembers.theatreId, s.theatres.id), eq(s.theatreMembers.role, "owner")))
+    .leftJoin(s.users, eq(s.users.id, s.theatreMembers.userId))
+    .where(inArray(s.theatres.id, ids));
+  const rows: AdminPayoutRow[] = theatres.flatMap((t) =>
+    [...merged.get(t.id)!.values()].map((w) => ({
+      ...w,
+      theatre: { id: t.id, name: t.name, city: t.city },
+      owner: t.ownerEmail ? { email: t.ownerEmail, name: t.ownerName } : null,
+      bank:
+        t.accountName && t.accountNumber && t.ifsc
+          ? { accountName: t.accountName, accountNumber: t.accountNumber, ifsc: t.ifsc, updatedAt: (t.updatedAt ?? new Date()).toISOString() }
+          : null,
+    })),
+  );
+  rows.sort((a, b) => b.weekStart.localeCompare(a.weekStart) || a.theatre.name.localeCompare(b.theatre.name));
+  return c.json({ rows });
+});
+
+/** Record that the week's money was transferred. The amount is worked out here, not sent by the browser. */
+admin.post("/payouts", async (c) => {
+  const body = markPaidSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  const { theatreId, weekStart, reference } = body.data;
+  if (mondayOf(weekStart) !== weekStart) return c.json({ error: "invalid_week" }, 400);
+  if (!weekComplete(weekStart)) return c.json({ error: "week_not_over" }, 409);
+  const db = c.get("db");
+  const user = (await loadSessionUser(c, db))!;
+  const [t] = await db
+    .select({ name: s.theatres.name, accountNumber: s.theatres.payoutAccountNumber })
+    .from(s.theatres)
+    .where(eq(s.theatres.id, theatreId));
+  if (!t) return c.json({ error: "not_found" }, 404);
+  if (!t.accountNumber) return c.json({ error: "no_bank_details" }, 409);
+  const [owed] = await owedByWeek(db, weekStart, addDays(weekStart, 7), [theatreId]);
+  if (!owed?.amountPaise) return c.json({ error: "nothing_owed" }, 409);
+
+  const last4 = t.accountNumber.slice(-4);
+  const [p] = await db
+    .insert(s.payouts)
+    .values({ theatreId, weekStart, amountPaise: owed.amountPaise, tickets: owed.tickets, reference, accountLast4: last4, paidByUserId: user.id })
+    .onConflictDoNothing()
+    .returning({ id: s.payouts.id });
+  if (!p) return c.json({ error: "already_paid" }, 409);
+
+  const [owner] = await db
+    .select({ email: s.users.email })
+    .from(s.theatreMembers)
+    .innerJoin(s.users, eq(s.users.id, s.theatreMembers.userId))
+    .where(and(eq(s.theatreMembers.theatreId, theatreId), eq(s.theatreMembers.role, "owner")))
+    .limit(1);
+  if (owner) {
+    const origin = c.env.WEB_ORIGINS.split(",")[0]!.trim();
+    c.executionCtx.waitUntil(
+      sendPayoutSent(c.env, {
+        to: owner.email,
+        theatreName: t.name,
+        weekLabel: weekLabel(weekStart),
+        amountPaise: owed.amountPaise,
+        tickets: owed.tickets,
+        reference,
+        last4,
+        panelUrl: `${origin}/partner/payouts?theatre=${theatreId}`,
+      }).catch((e) => console.error("Payout email failed", e)),
+    );
+  }
+  return c.json({ ok: true, amountPaise: owed.amountPaise }, 201);
 });

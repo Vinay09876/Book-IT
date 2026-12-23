@@ -190,3 +190,91 @@ export function sendTheatreStatus(
   </div>`;
   return send(env, to, subject, html, `${subject}. Partner Panel: ${panelUrl}`);
 }
+
+const card = (inner: string) =>
+  `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">${LOGO}${inner}</div>`;
+const button = (href: string, label: string) =>
+  `<a href="${href}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">${label}</a>`;
+
+/** Security notice: payouts will now go to a different bank account. */
+export function sendBankChanged(env: Bindings, to: string, theatreName: string, last4: string, panelUrl: string) {
+  if (!emailConfigured(env)) return Promise.resolve(false);
+  const html = card(`<p style="margin:0 0 16px;color:#c9d3e6;font-size:14px">The payout bank account for <b>${esc(theatreName)}</b> was changed to an account ending <b>${esc(last4)}</b>. Your weekly payouts will go there from now on.</p>
+    <p style="margin:0 0 16px;color:#c9d3e6;font-size:14px">If you didn't make this change, contact Book It support right away.</p>${button(panelUrl, "Open the Partner Panel")}`);
+  return send(env, to, `Payout bank account changed: ${theatreName}`, html, `The payout bank account for ${theatreName} was changed to an account ending ${last4}. If this wasn't you, contact Book It support right away.`);
+}
+
+/** The weekly payout was sent. */
+export function sendPayoutSent(
+  env: Bindings,
+  t: { to: string; theatreName: string; weekLabel: string; amountPaise: number; tickets: number; reference: string; last4: string; panelUrl: string },
+) {
+  if (!emailConfigured(env)) return Promise.resolve(false);
+  const html = card(`<p style="margin:0 0 8px;font-size:18px;font-weight:700;color:#fff">Payout sent: ${formatPaise(t.amountPaise)}</p>
+    <p style="margin:0 0 16px;color:#c9d3e6;font-size:14px">For <b>${esc(t.theatreName)}</b>, shows of ${esc(t.weekLabel)} (${t.tickets} tickets). Sent to the account ending ${esc(t.last4)}, bank reference <b>${esc(t.reference)}</b>. It usually shows in your account within a working day.</p>
+    ${button(t.panelUrl, "See payouts")}`);
+  return send(env, t.to, `Payout sent: ${formatPaise(t.amountPaise)} for ${t.theatreName}`, html, `Payout of ${formatPaise(t.amountPaise)} sent for ${t.theatreName}, shows of ${t.weekLabel}. Reference ${t.reference}, account ending ${t.last4}.`);
+}
+
+export interface DailyReport {
+  to: string;
+  theatreName: string;
+  dateLabel: string; // yesterday, e.g. "Tue, 22 Dec"
+  yesterday: { shows: number; tickets: number; amountPaise: number; checkedIn: number };
+  today: { time: string; movie: string; screen: string; sold: number; capacity: number }[];
+  panelUrl: string;
+}
+
+/** Morning email to a theatre owner: yesterday's sales and today's shows. */
+export function dailyReportEmail(r: DailyReport) {
+  const y = r.yesterday;
+  const stat = (label: string, value: string) =>
+    `<td style="padding:8px;background:#0e1526;border-radius:8px;text-align:center"><div style="font-size:18px;font-weight:700;color:#fff">${value}</div><div style="font-size:12px;color:#9aa8c4">${label}</div></td>`;
+  const rows = r.today
+    .map(
+      (s) =>
+        `<tr><td style="padding:6px 0;width:72px;color:#fff;font-size:14px;white-space:nowrap">${esc(s.time)}</td><td style="padding:6px 8px;color:#c9d3e6;font-size:14px">${esc(s.movie)}<br><span style="color:#9aa8c4;font-size:12px">${esc(s.screen)}</span></td><td style="padding:6px 0;color:#fff;font-size:14px;text-align:right;white-space:nowrap">${s.sold} / ${s.capacity}</td></tr>`,
+    )
+    .join("");
+  const html = card(`<p style="margin:0 0 4px;color:#9aa8c4;font-size:13px">Daily report</p>
+    <p style="margin:0 0 16px;font-size:20px;font-weight:700;color:#fff">${esc(r.theatreName)}</p>
+    <p style="margin:0 0 8px;color:#c9d3e6;font-size:14px;font-weight:600">Yesterday, ${esc(r.dateLabel)}</p>
+    ${
+      y.shows
+        ? `<table style="width:100%;border-collapse:separate;border-spacing:6px;margin:0 -6px 16px"><tr>${stat("tickets", String(y.tickets))}${stat("ticket sales", formatPaise(y.amountPaise))}${stat("came in", String(y.checkedIn))}</tr></table>`
+        : `<p style="margin:0 0 16px;color:#9aa8c4;font-size:14px">No shows.</p>`
+    }
+    <p style="margin:0 0 8px;color:#c9d3e6;font-size:14px;font-weight:600">Today's shows</p>
+    ${rows ? `<table style="width:100%;border-collapse:collapse;margin:0 0 16px">${rows}</table>` : `<p style="margin:0 0 16px;color:#9aa8c4;font-size:14px">No shows scheduled today.</p>`}
+    ${button(r.panelUrl, "Open the Partner Panel")}`);
+  const text = [
+    `${r.theatreName}: daily report`,
+    y.shows ? `Yesterday (${r.dateLabel}): ${y.tickets} tickets, ${formatPaise(y.amountPaise)}, ${y.checkedIn} came in.` : `Yesterday (${r.dateLabel}): no shows.`,
+    r.today.length ? `Today: ${r.today.map((s) => `${s.time} ${s.movie} (${s.sold}/${s.capacity})`).join("; ")}` : "Today: no shows.",
+    r.panelUrl,
+  ].join("\n");
+  return { to: r.to, subject: `${r.theatreName}: ${y.tickets} tickets yesterday, ${r.today.length} shows today`, html, text };
+}
+
+/** Many emails in one call (Resend allows up to 100 per batch; no attachments). */
+export async function sendBatch(env: Bindings, emails: { to: string; subject: string; html: string; text: string }[]) {
+  const dev = env.ENVIRONMENT === "development";
+  let sent = 0;
+  for (let i = 0; i < emails.length; i += 100) {
+    const chunk = emails.slice(i, i + 100).map((e) => ({
+      from: env.EMAIL_FROM ?? "Book It <tickets@vinaycode.com>",
+      to: [dev && e.to.endsWith("@example.com") ? "delivered@resend.dev" : e.to],
+      subject: e.subject,
+      html: e.html,
+      text: e.text,
+    }));
+    const res = await fetch("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify(chunk),
+    });
+    if (res.ok) sent += chunk.length;
+    else console.error("Resend batch failed", res.status, await res.text());
+  }
+  return sent;
+}

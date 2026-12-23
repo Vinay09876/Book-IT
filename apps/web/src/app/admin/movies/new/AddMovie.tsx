@@ -112,7 +112,7 @@ function Search({ onPick }: { onPick: (key: string, movie: MovieInput) => void }
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="e.g. Kalki 2898 AD"
-            className="h-12 min-w-0 flex-1 rounded-xl border border-edge bg-field px-4 text-fg"
+            className="h-12 w-full min-w-0 rounded-xl border border-edge bg-field px-4 text-fg sm:flex-1"
           />
           <button
             type="submit"
