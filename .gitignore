@@ -17,5 +17,5 @@ npm-debug.log*
 posters-inbox/
 apps/web/public/posters/
 
-# Log files (npm run dev, logs:live, logs:failures): local only
-logs/
+# Log files (npm run dev, logs:live, logs:failures): the folder and its README are shared, the .log files stay local
+logs/**/*.log

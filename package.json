@@ -6,6 +6,7 @@
     "packages/*"
   ],
   "scripts": {
+    "postinstall": "node scripts/setup-logs.mjs",
     "dev": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"npm run dev:web\"",
     "preview": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"wait-on -t 90000 http-get://127.0.0.1:8787/health && npm run build:web && npm run start -w web\"",
     "dev:web": "node scripts/log-to-file.mjs web -- npm run dev -w web",
