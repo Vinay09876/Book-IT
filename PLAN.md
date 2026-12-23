@@ -103,7 +103,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Razorpay webhook (Test Mode): payment.captured + order.paid to /payments/razorpay/webhook; secret in Cloudflare. TODO at go-live: add the same webhook again in Razorpay **Live Mode**, with the same URL and a new secret
 - [x] Error 1101 (2026-12-21/22): re-building pre-built pages hangs on Workers (Next Cache Components + OpenNext). Pages now render per visit (`await connection()`); only data is cached (15 min). Remove `no_handle_cross_request_promise_resolution` from apps/web/wrangler.jsonc once opennextjs-cloudflare#1550 is fixed.
 - [ ] BEFORE LAUNCH: each page render uses ~15-55 ms CPU, but the Workers free plan limit is 10 ms. It works today, but under real traffic we either move to Workers Paid ($5/month: 30 s CPU, plus 1M KV writes) or make the website static (pages served as files, data loaded from the API). Decide before launch.
-- [ ] IMPORTANT before launch: the web page cache (Workers KV) allows only 1,000 saves/day on the free plan. On 2026-12-21, about 12 deploys plus a stress test used them all and deploys failed (code 10048). Options: move the cache to R2 (1M writes/month free, needs a card on file), use longer cacheLife so fewer saves happen, or deploy less often. Pending: deploy the revert of the "factual summary" (commit 2a9149d) after the daily reset (05:30 IST).
+- [x] Web page cache moved from Workers KV (1,000 writes/day) to R2 bucket `bookit-web-cache` (APAC; 1M writes + 10M reads/month free; objects expire after 30 days) with the regional Cache API in front. R2 enabled 2026-12-23 (personal account, card on file, $0 plan). Old KV namespace 34733f2d84c445fc8166899dd29bd2a9 unused; delete once R2 is proven live.
 - [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date
@@ -142,7 +142,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] SEO: metadata, canonical URLs, Open Graph, sitemap.xml, robots.txt, Movie JSON-LD. Hidden from Google until launch: flip ALLOW_INDEXING in apps/web/scripts/deploy.mjs
 - [ ] Google Search Console verification + sitemap submission
 - [ ] Final KT for the owner: folder structure, every page, roles, admin powers, day-to-day running (when the project is finished)
-- [ ] Monitoring: Cloudflare analytics, error logging
+- [x] Monitoring: API crashes recorded in `app_errors`; hourly health cron ("47 * * * *") checks the website, Razorpay keys, paid-but-refund-failed bookings (auto-closes once refunded by hand) and stuck show-cancel refunds; one email to admins, same problem at most once a day. Cloudflare Workers logs for details. Optional: external uptime monitor (e.g. UptimeRobot free)
 - [ ] Onboard the first 1–3 theatres
 
 ### Phase 4 — Growth

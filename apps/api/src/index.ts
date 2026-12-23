@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { cache } from "hono/cache";
 import { effectivePrices, holdSeatsRequestSchema, layoutSeatIds, type HoldResult } from "@bookit/shared";
+import { healthCheck, reportCrash } from "./alerts";
 import { cleanup } from "./cleanup";
 import { dailyReports } from "./daily-report";
 import { withDb } from "./db";
@@ -18,6 +19,7 @@ export { ShowSeats } from "./show-seats";
 
 /** 02:30 UTC = 08:00 in India. Must match wrangler.jsonc. */
 const DAILY_REPORT_CRON = "30 2 * * *";
+const HEALTH_CRON = "47 * * * *";
 
 const app = new Hono<AppEnv>();
 
@@ -109,13 +111,14 @@ app.route("/admin", admin);
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 app.onError((err, c) => {
   console.error(err);
+  reportCrash(c, err);
   return c.json({ error: "internal_error" }, 500);
 });
 
 export default {
   fetch: app.fetch,
-  /** Crons (wrangler.jsonc "triggers"): hourly housekeeping, and the owners' 8 AM (India) report. */
+  /** Crons (wrangler.jsonc "triggers"): hourly housekeeping, the hourly health check, and the owners' 8 AM (India) report. */
   scheduled(event, env, ctx) {
-    ctx.waitUntil(event.cron === DAILY_REPORT_CRON ? dailyReports(env) : cleanup(env));
+    ctx.waitUntil(event.cron === DAILY_REPORT_CRON ? dailyReports(env) : event.cron === HEALTH_CRON ? healthCheck(env) : cleanup(env));
   },
 } satisfies ExportedHandler<Bindings>;

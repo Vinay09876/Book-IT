@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   // Hourly database housekeeping (src/cleanup.ts) and the owners' daily report at 8 AM India time
   // (src/daily-report.ts; keep in step with DAILY_REPORT_CRON in src/index.ts). Cron triggers are free.
-  "triggers": { "crons": ["17 * * * *", "30 2 * * *"] },
+  "triggers": { "crons": ["17 * * * *", "47 * * * *", "30 2 * * *"] },
   "observability": { "enabled": true },
 
   // Production variables. Local overrides go in .dev.vars (gitignored).

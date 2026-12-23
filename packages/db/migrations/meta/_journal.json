@@ -64,6 +64,20 @@
       "when": 1798017474203,
       "tag": "0008_demand_pricing_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798020469691,
+      "tag": "0009_app_errors",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798020669924,
+      "tag": "0010_app_errors_unique",
+      "breakpoints": true
     }
   ]
 }

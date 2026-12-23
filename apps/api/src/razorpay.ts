@@ -70,3 +70,14 @@ export async function paymentFullyRefunded(env: Bindings, paymentId: string) {
   const p = (await res.json()) as { amount?: number; amount_refunded?: number };
   return !!p.amount && (p.amount_refunded ?? 0) >= p.amount;
 }
+
+/** Health check: do the API keys still work? null = Razorpay couldn't be reached. */
+export async function razorpayKeysWork(env: Bindings): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${api(env)}/payments?count=1`, { headers: { authorization: authHeader(env) }, signal: AbortSignal.timeout(15_000) });
+    if (res.status === 401) return false;
+    return res.ok ? true : null;
+  } catch {
+    return null;
+  }
+}

@@ -333,6 +333,28 @@ export const payouts = pgTable(
   (t) => [uniqueIndex("payouts_theatre_week_uq").on(t.theatreId, t.weekStart)],
 );
 
+/**
+ * Problems for the admin to know about: API crashes, failed refunds, and the hourly health
+ * check's findings. Unsent rows (alertedAt null) go out in the next hourly alert email.
+ * `key` lets a lasting problem (e.g. "web_down") alert at most once a day.
+ */
+export const appErrors = pgTable(
+  "app_errors",
+  {
+    id: id(),
+    key: text().notNull(),
+    message: text().notNull(),
+    detail: text(),
+    alertedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("app_errors_key_idx").on(t.key, t.createdAt),
+    // At most one unsent row per problem, even when the same crash hits many requests at once.
+    uniqueIndex("app_errors_unsent_key_uq").on(t.key).where(sql`${t.alertedAt} is null`),
+  ],
+);
+
 /** Raw payment webhook events. Unique event id makes webhook handling idempotent. */
 export const paymentEvents = pgTable("payment_events", {
   id: id(),

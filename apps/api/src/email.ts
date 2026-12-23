@@ -278,3 +278,26 @@ export async function sendBatch(env: Bindings, emails: { to: string; subject: st
   }
   return sent;
 }
+
+/** The hourly health alert to admins. Plain and short: it's read on a phone. */
+export async function sendAlert(env: Bindings, to: string[], problems: { message: string; detail: string | null; at: Date }[]) {
+  const when = new Intl.DateTimeFormat("en-IN", { timeZone: APP_TIMEZONE, dateStyle: "medium", timeStyle: "short" });
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const subject = `Book It alert: ${problems.length} ${problems.length === 1 ? "problem needs" : "problems need"} a look`;
+  const html =
+    `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#111">` +
+    `<p>The hourly check found:</p><ol>` +
+    problems
+      .map(
+        (p) =>
+          `<li style="margin-bottom:12px"><b>${esc(p.message)}</b><br><span style="color:#555;font-size:13px">${esc(when.format(p.at))}</span>` +
+          (p.detail ? `<br><span style="color:#333;font-size:13px;white-space:pre-wrap">${esc(p.detail)}</span>` : "") +
+          `</li>`,
+      )
+      .join("") +
+    `</ol><p style="color:#555;font-size:13px">The same problem is reported at most once a day. Logs: Cloudflare dashboard → Workers → bookit-api → Logs.</p></div>`;
+  const text = problems.map((p, i) => `${i + 1}. ${p.message} (${when.format(p.at)})${p.detail ? `\n   ${p.detail}` : ""}`).join("\n\n");
+  let ok = true;
+  for (const t of to) ok = (await send(env, t, subject, html, text)) && ok;
+  return ok;
+}

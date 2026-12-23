@@ -9,8 +9,9 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "no_handle_cross_request_promise_resolution"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "bookit-web" }],
-  // Page/data cache for OpenNext (KV namespace "bookit-web-cache").
-  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "34733f2d84c445fc8166899dd29bd2a9" }],
+  // Page/data cache for OpenNext (R2 bucket, Asia-Pacific; see open-next.config.ts).
+  // The old KV namespace "bookit-web-cache" (34733f2d84c445fc8166899dd29bd2a9) is no longer used.
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "bookit-web-cache" }],
   "observability": { "enabled": true },
   "vars": {
     "NEXT_PUBLIC_API_URL": "https://api.bookit.vinaycode.com"
