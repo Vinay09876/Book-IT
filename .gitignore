@@ -16,3 +16,6 @@ npm-debug.log*
 # Development posters (not ours to publish; real ones come from distributors via R2)
 posters-inbox/
 apps/web/public/posters/
+
+# Log files (npm run dev, logs:live, logs:failures): local only
+logs/

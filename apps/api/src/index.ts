@@ -4,6 +4,7 @@ import { cache } from "hono/cache";
 import { effectivePrices, holdSeatsRequestSchema, layoutSeatIds, type HoldResult } from "@bookit/shared";
 import { healthCheck, reportCrash } from "./alerts";
 import { cleanup } from "./cleanup";
+import { requestLog } from "./request-log";
 import { dailyReports } from "./daily-report";
 import { withDb } from "./db";
 import { admin } from "./routes/admin";
@@ -24,6 +25,9 @@ const HEALTH_CRON = "47 * * * *";
 const app = new Hono<AppEnv>();
 
 const webOrigins = (env: Bindings) => env.WEB_ORIGINS.split(",").map((o) => o.trim());
+
+/** Logs every request; failures are saved for the admin Logs page. Must stay first. */
+app.use("*", requestLog);
 
 app.use("*", async (c, next) => {
   if (c.req.path.endsWith("/live")) return next(); // WebSocket upgrades don't use CORS (checked in the route)

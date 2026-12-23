@@ -8,8 +8,8 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"npm run dev:web\"",
     "preview": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"wait-on -t 90000 http-get://127.0.0.1:8787/health && npm run build:web && npm run start -w web\"",
-    "dev:web": "npm run dev -w web",
-    "dev:api": "npm run dev -w api",
+    "dev:web": "node scripts/log-to-file.mjs web -- npm run dev -w web",
+    "dev:api": "node scripts/log-to-file.mjs api -- npm run dev -w api",
     "build:web": "npm run build -w web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "db:generate": "npm run generate -w @bookit/db",
@@ -23,6 +23,9 @@
     "db:demo-theatres": "npm run demo-theatres -w @bookit/db",
     "db:synopses": "npm run synopses -w @bookit/db --",
     "db:make-admin": "npm run make-admin -w @bookit/db --",
+    "db:live": "npm run live -w @bookit/db --",
+    "logs:live": "node scripts/live-logs.mjs",
+    "logs:failures": "node scripts/failure-logs.mjs",
     "posters": "npm run posters -w @bookit/db"
   },
   "engines": {

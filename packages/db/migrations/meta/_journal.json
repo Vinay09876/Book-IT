@@ -78,6 +78,13 @@
       "when": 1798020669924,
       "tag": "0010_app_errors_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798024452509,
+      "tag": "0011_request_logs",
+      "breakpoints": true
     }
   ]
 }

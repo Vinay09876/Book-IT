@@ -355,6 +355,33 @@ export const appErrors = pgTable(
   ],
 );
 
+/**
+ * Failed API requests, read by `npm run logs:failures`: what failed, for whom, and why.
+ * Successful requests are not stored (they are in Cloudflare's Workers logs). Kept 14 days.
+ * No personal data: user id only, never names, emails, phone numbers or request bodies.
+ */
+export const requestLogs = pgTable(
+  "request_logs",
+  {
+    id: id(),
+    /** Cloudflare Ray id when available: the same id appears in Cloudflare's own logs. */
+    requestId: text().notNull(),
+    method: text().notNull(),
+    path: text().notNull(),
+    status: integer().notNull(),
+    /** The API's error code, e.g. "seats_taken", "invalid_body", "internal_error". */
+    errorCode: text(),
+    /** Why, in words: validation messages, or the crash message. */
+    message: text(),
+    /** Crash stack trace (server errors only). */
+    detail: text(),
+    userId: uuid(),
+    durationMs: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("request_logs_created_idx").on(t.createdAt), index("request_logs_request_idx").on(t.requestId)],
+);
+
 /** Raw payment webhook events. Unique event id makes webhook handling idempotent. */
 export const paymentEvents = pgTable("payment_events", {
   id: id(),

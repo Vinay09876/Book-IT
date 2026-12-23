@@ -142,6 +142,10 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] SEO: metadata, canonical URLs, Open Graph, sitemap.xml, robots.txt, Movie JSON-LD. Hidden from Google until launch: flip ALLOW_INDEXING in apps/web/scripts/deploy.mjs
 - [ ] Google Search Console verification + sitemap submission
 - [ ] Final KT for the owner: folder structure, every page, roles, admin powers, day-to-day running (when the project is finished)
+- [x] Separate databases (2026-12-23): local = test project `bookit-dev` (seeded sample data); live = `LIVE_DATABASE_URL`, only via `npm run db:live -- <script>`
+- [x] External uptime: UptimeRobot (free, 5 min) watches the website and api /health (keyword "production"), emails the owner
+- [x] Request logs: every API request → one JSON line in Cloudflare logs (x-request-id header = Cloudflare Ray id); failures (4xx except 401 and GET 404, all 5xx with stack) saved 14 days in `request_logs` → `npm run logs:failures` writes them to a file. Website render errors → "web_error" lines in bookit-web logs. API uploads source maps
+- [x] File logs: `npm run dev` writes logs/api|web-DATE.log + *-errors-DATE.log; `npm run logs:live` records production logs to logs/live/; `npm run logs:failures` exports saved live failures to a file
 - [x] Monitoring: API crashes recorded in `app_errors`; hourly health cron ("47 * * * *") checks the website, Razorpay keys, paid-but-refund-failed bookings (auto-closes once refunded by hand) and stuck show-cancel refunds; one email to admins, same problem at most once a day. Cloudflare Workers logs for details. Optional: external uptime monitor (e.g. UptimeRobot free)
 - [ ] Onboard the first 1–3 theatres
 

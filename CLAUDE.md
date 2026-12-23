@@ -32,12 +32,18 @@ npm run db:cities        # add/update the city list from packages/db/src/india-c
 npm run db:demo-theatres # add missing sample theatres from demo-theatres.ts (then run db:extend-shows)
 npm run db:synopses      # fill missing movie descriptions from Wikipedia, credited (`-- --dry` to preview)
 npm run db:make-admin -- you@example.com  # give an account the admin role (approve theatres at /admin)
+npm run db:live -- migrate          # same scripts, but on the LIVE database (migrate, make-admin, cities, synopses, ...)
+npm run logs:live         # record LIVE api+web logs into logs/live/*.log while it runs (`-- api` for API only)
+npm run logs:failures     # write saved LIVE failures (last 14 days) to logs/live/failures-DATE.log (`-- test` for test DB)
 npm run posters          # attach images from posters-inbox/ (dev only)
 npm run deploy:api       # deploy the API to api.bookit.vinaycode.com
 npm run deploy:web       # build with the live API URL, deploy to bookit.vinaycode.com
 ```
 
 ## Rules
+- Logs: `npm run dev`/`dev:api`/`dev:web` also write `logs/<api|web>-DATE.log` and failures to
+  `logs/<api|web>-errors-DATE.log`. Every API request prints one line with status, error code, reason and request id
+  (`x-request-id` header). The `logs/` folder is gitignored.
 - **Business logic and data access live in `apps/api`**, not in Next.js route handlers. The web app
   calls the API, and the future mobile app will reuse the same API.
 - **Never sell a seat without a Durable Object hold**, and keep the DB unique constraint
@@ -47,7 +53,10 @@ npm run deploy:web       # build with the live API URL, deploy to bookit.vinayco
 - Payment webhooks must be idempotent (`payment_events.event_id` unique).
 - Keep the Worker bundle small and CPU light (free plan: 10 ms CPU per request). No heavy libraries in `apps/api`.
 - Cache public GET endpoints (movies, shows list) with `Cache-Control` and Next.js ISR.
-- The live site and local dev currently share ONE Neon database: never run `db:seed -- --reset` without asking.
+- Two Neon databases (both Singapore). Local work (`DATABASE_URL` in packages/db/.env and apps/api/.dev.vars)
+  uses the TEST database `bookit-dev`. The LIVE one (real customers) is `LIVE_DATABASE_URL` in packages/db/.env
+  and production reaches it through Hyperdrive. Touch live only via `npm run db:live -- <script>` (seed is refused).
+  After deploying a schema change: `npm run db:migrate` (test) AND `npm run db:live -- migrate` (live), before the API deploy.
 - Never commit secrets. Use `.dev.vars` (api), `.env.local` (web) and `.env` (db). All are gitignored.
 - Auth: `c.get("userId")` is set by `readSession` (signature check only). Re-check the session in the DB
   (`loadSessionUser`) before payments or account changes. Login codes show on screen only in development.

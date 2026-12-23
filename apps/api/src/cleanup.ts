@@ -25,6 +25,8 @@ export async function cleanup(env: Bindings) {
       .where(and(eq(s.bookings.status, "pending"), lt(s.bookings.holdExpiresAt, new Date(now - GRACE_MS))))
       .returning({ id: s.bookings.id });
     const otps = await db.delete(s.emailOtps).where(lt(s.emailOtps.expiresAt, new Date(now - 86_400_000))).returning({ id: s.emailOtps.id });
+    // Admin Logs page keeps failures for 14 days.
+    await db.delete(s.requestLogs).where(lt(s.requestLogs.createdAt, new Date(now - 14 * 86_400_000)));
     const sessions = await db.delete(s.sessions).where(lt(s.sessions.expiresAt, new Date(now))).returning({ id: s.sessions.id });
     // Refunds for cancelled shows that the Partner Panel didn't finish (at most 15 per hour here,
     // to stay within the 50 outside calls a Worker run may make).
