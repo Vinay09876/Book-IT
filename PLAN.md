@@ -114,7 +114,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Live seat updates via WebSocket from the Durable Object (hibernation; polling only as fallback)
 - [ ] Faster holds: the hold request reads the show from the DB each time (~0.6 s locally; cache layout in the DO)
 - [x] Auth: email code login, signed session cookie (no DB call per request), Bearer token for the app later
-- [x] Google sign-in (testing mode; publish before launch)
+- [x] Google sign-in (published: In production, no logo so no Google review needed)
 - [x] Per-IP rate limit on login codes: 5 per email + 20 per IP per hour
 - [x] Checkout with Razorpay (order → Checkout popup → signature verify; webhook backup; auto-refund if seats lost)
 - [ ] Razorpay test keys in `.dev.vars`, then a real test payment in the browser
