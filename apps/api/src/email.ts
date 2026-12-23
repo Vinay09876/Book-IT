@@ -133,6 +133,32 @@ export function sendRefundNotice(env: Bindings, to: string, movieTitle: string, 
   return send(env, to, `Refund started: ${movieTitle}`, html, text);
 }
 
+/** The theatre cancelled the show: every customer gets their full payment back. */
+export function sendShowCancelled(
+  env: Bindings,
+  t: { to: string; movieTitle: string; theatreName: string; startsAt: Date; totalPaise: number; bookingUrl: string },
+) {
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:460px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">
+    ${LOGO}
+    <p style="margin:0 0 8px;font-size:18px;font-weight:700;color:#fff">Your show was cancelled</p>
+    <p style="margin:0 0 16px;color:#c9d3e6;font-size:14px"><b>${esc(t.theatreName)}</b> cancelled <b>${esc(t.movieTitle)}</b> on ${esc(when(t.startsAt))}. We're sorry. We've started a full refund of <b>${formatPaise(t.totalPaise)}</b>, including the convenience fee. It usually reaches your account in 5–7 working days.</p>
+    <a href="${t.bookingUrl}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">View booking</a>
+  </div>`;
+  const text = `${t.theatreName} cancelled ${t.movieTitle} on ${when(t.startsAt)}. A full refund of ${formatPaise(t.totalPaise)} has been started and usually takes 5–7 working days. ${t.bookingUrl}`;
+  return send(env, t.to, `Show cancelled, refund started: ${t.movieTitle}`, html, text);
+}
+
+/** You were added as staff: sign in with this email to scan tickets. */
+export function sendStaffInvite(env: Bindings, to: string, theatreName: string, panelUrl: string) {
+  if (!emailConfigured(env)) return Promise.resolve(false);
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:460px;margin:auto;padding:24px;background:#070b14;color:#e6ecf8;border-radius:12px">
+    ${LOGO}
+    <p style="margin:0 0 16px;color:#c9d3e6;font-size:14px">You've been added as staff at <b>${esc(theatreName)}</b> on Book It. Sign in with this email address (${esc(to)}) to see the shows and scan customers' tickets at the gate.</p>
+    <a href="${panelUrl}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">Open the Partner Panel</a>
+  </div>`;
+  return send(env, to, `You're now staff at ${theatreName} on Book It`, html, `You've been added as staff at ${theatreName} on Book It. Sign in with ${to}: ${panelUrl}`);
+}
+
 /** Tell a theatre owner their theatre was approved (it can sell tickets) or suspended. */
 export function sendTheatreStatus(
   env: Bindings,

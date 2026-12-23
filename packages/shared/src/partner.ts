@@ -212,3 +212,40 @@ export type CheckinResult =
   | { result: "already"; ticket: CheckinTicket; checkedInAt: string }
   | { result: "too_early" | "show_over" | "show_cancelled" | "not_paid" | "refunded"; ticket: CheckinTicket }
   | { result: "not_found" };
+
+// ---------- cancelling a show that has bookings ----------
+/** Customers refunded per request: each refund is a call to Razorpay plus an email (Workers allow 50 calls). */
+export const REFUND_BATCH = 10;
+
+/** POST /partner/shows/:id/cancel and POST /partner/shows/:id/refunds */
+export interface CancelShowResult {
+  ok: true;
+  /** Bookings cancelled with the show (all of them get a full refund). */
+  bookings: number;
+  /** Refunds still to send; the panel calls /refunds until this is 0 (an hourly job also finishes them). */
+  remaining: number;
+}
+
+// ---------- staff ----------
+export const MAX_STAFF_PER_THEATRE = 20;
+
+export const addStaffSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254)
+    .pipe(z.email({ error: "Enter a valid email address" })),
+});
+export type AddStaffInput = z.infer<typeof addStaffSchema>;
+
+/** GET /partner/theatres/:id/members */
+export interface TheatreMember {
+  userId: string;
+  email: string;
+  name: string | null;
+  role: "owner" | "staff";
+  /** False until they sign in for the first time. */
+  signedIn: boolean;
+  addedAt: string;
+}

@@ -121,7 +121,7 @@ function StatusBadge({ status }: { status: BookingSummary["status"] }) {
     confirmed: ["Confirmed", "bg-emerald-400/15 text-emerald-300"],
     refunded: ["Refunded", "bg-warn/15 text-warn-fg"],
     failed: ["Failed", "bg-warn/15 text-warn-fg"],
-    cancelled: ["Cancelled", "bg-warn/15 text-warn-fg"],
+    cancelled: ["Show cancelled", "bg-warn/15 text-warn-fg"],
   };
   const [label, cls] = map[status] ?? [status, "bg-raised text-fg2"];
   return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{label}</span>;

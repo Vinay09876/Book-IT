@@ -97,7 +97,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] City selector (city in the URL, remembered in localStorage)
 - [x] All major Indian cities (~116) with coordinates; "Detect my location" picks the nearest city; cities without theatres show "coming soon" + nearest cities with shows
 - [x] Language chips: city language first, no scroll bar over chips; "You already have tickets" popup on a movie page
-- [x] "About the movie" on the movie page (Read more); descriptions auto-filled from Wikipedia with credit (`db:synopses`). TODO: admin panel to write/edit descriptions for films Wikipedia lacks
+- [x] "About the movie" on the movie page (Read more); descriptions auto-filled from Wikipedia with credit (`db:synopses`). Admins can now write/edit descriptions in /admin/movies
 - [x] Movie search (header; on phones beside the tabs): title, language or genre; now showing + coming soon in the city; "/" shortcut on desktop
 - [x] About, Contact, Terms, Privacy, Refund & Cancellation pages + footer links (no cancellation policy). TODO: fill the placeholders in apps/web/src/lib/business.ts (must match Razorpay KYC), then have a CA or lawyer review the Terms and Refund policy
 - [x] Razorpay webhook (Test Mode): payment.captured + order.paid to /payments/razorpay/webhook; secret in Cloudflare. TODO at go-live: add the same webhook again in Razorpay **Live Mode**, with the same URL and a new secret
@@ -129,17 +129,18 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 ### Phase 2 — Partner panel
 - [x] Partner sign-up → admin approval (/partner/apply, /admin; owner emailed on approve/reject/pause; fee set on approval)
 - [x] Theatre profile, screens, **seat-layout builder** (/partner/theatre, /partner/screen; seats lock while shows are scheduled)
-- [ ] Admin "Add movie" with Wikidata search + auto-fill (shared/src/wikidata.ts), poster upload to R2
-- [x] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type (/partner/shows; clash check with 15-min gap; cancel only unbooked shows; TODO: edit prices, cancel booked show with refunds)
+- [x] Admin movies (/admin/movies): Wikidata search + auto-fill, Wikipedia description with credit, add/edit, status (now showing / coming soon / hidden / archived); running time locked while shows are scheduled. TODO: poster upload (needs R2)
+- [x] Shows scheduler (bulk create: movie × screen × times × dates), pricing per seat type (/partner/shows; clash check with 15-min gap; cancelling a booked show refunds every customer in full + emails them: panel sends refunds in batches of 10, hourly cron finishes the rest; TODO: edit prices)
 - [ ] Counter mode (sell offline tickets, cash/UPI) on the same inventory
 - [x] QR scanner check-in (works in a phone browser) (/partner/scan; camera via BarcodeDetector or jsQR, or typed code; one admit per ticket)
-- [x] Reports: sales by show/day (/partner/sales). TODO: settlement/payout summary, daily sales email, staff accounts
+- [x] Reports: sales by show/day (/partner/sales). Staff accounts (/partner/staff: owner adds by email; staff see shows + scan only). TODO: settlement/payout summary, daily sales email
 
 ### Phase 3 — Go live
 - [ ] Razorpay KYC → live keys
 - [ ] Legal pages: Terms, Privacy, Refund & Cancellation, Contact
 - [ ] SEO: metadata, Open Graph, sitemap.xml, robots.txt, JSON-LD (Movie, Event)
 - [ ] Google Search Console verification + sitemap submission
+- [ ] Final KT for the owner: folder structure, every page, roles, admin powers, day-to-day running (when the project is finished)
 - [ ] Monitoring: Cloudflare analytics, error logging
 - [ ] Onboard the first 1–3 theatres
 

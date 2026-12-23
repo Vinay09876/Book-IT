@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { PartnerShow, PartnerTheatre } from "@bookit/shared";
+import type { CancelShowResult, PartnerShow, PartnerTheatre } from "@bookit/shared";
 import { RequireSignIn } from "@/components/RequireSignIn";
 import { ScrollRow } from "@/components/ScrollRow";
 import { dateParts, formatTime } from "@/lib/format";
@@ -23,6 +23,7 @@ function Schedule({ theatreId }: { theatreId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [loadedAt, setLoadedAt] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const dates = useMemo(() => nextDates(DAYS), []);
   const [date, setDate] = useState(istToday);
 
@@ -39,7 +40,9 @@ function Schedule({ theatreId }: { theatreId: string }) {
 
   const byDate = useMemo(() => {
     const m = new Map<string, PartnerShow[]>();
-    for (const s of shows ?? []) if (s.status === "scheduled") m.set(istYmd(s.startsAt), [...(m.get(istYmd(s.startsAt)) ?? []), s]);
+    // Cancelled shows stay listed only if customers had booked them (their refunds are shown).
+    for (const s of shows ?? [])
+      if (s.status === "scheduled" || s.sold > 0) m.set(istYmd(s.startsAt), [...(m.get(istYmd(s.startsAt)) ?? []), s]);
     return m;
   }, [shows]);
 
@@ -74,6 +77,12 @@ function Schedule({ theatreId }: { theatreId: string }) {
         )}
       </div>
 
+      {notice && (
+        <p role="status" className="rounded-2xl border border-emerald-400/40 bg-emerald-400/10 p-4 text-sm text-fg">
+          {notice}
+        </p>
+      )}
+
       {theatre.screens.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-edge p-6">
           <p className="text-fg2">Add a screen with its seats first, then schedule shows on it.</p>
@@ -86,7 +95,7 @@ function Schedule({ theatreId }: { theatreId: string }) {
           <ScrollRow label="Date" role="tablist">
               {dates.map((d) => {
                 const p = dateParts(d);
-                const n = byDate.get(d)?.length ?? 0;
+                const n = byDate.get(d)?.filter((s) => s.status === "scheduled").length ?? 0;
                 return (
                   <button
                     key={d}
@@ -117,7 +126,16 @@ function Schedule({ theatreId }: { theatreId: string }) {
                     {today
                       .filter((s) => s.screen.id === scr.id)
                       .map((s) => (
-                        <ShowRow key={s.id} show={s} owner={owner} now={loadedAt} onCancelled={() => setVersion((v) => v + 1)} />
+                        <ShowRow
+                          key={s.id}
+                          show={s}
+                          owner={owner}
+                          now={loadedAt}
+                          onCancelled={(text) => {
+                            setNotice(text);
+                            setVersion((v) => v + 1);
+                          }}
+                        />
                       ))}
                   </ul>
                 </section>
@@ -130,18 +148,41 @@ function Schedule({ theatreId }: { theatreId: string }) {
   );
 }
 
-function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owner: boolean; now: number; onCancelled: () => void }) {
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owner: boolean; now: number; onCancelled: (notice: string) => void }) {
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<CancelShowResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const started = new Date(s.startsAt).getTime() <= now;
+  const cancelled = s.status === "cancelled";
 
   async function cancel() {
-    if (!confirm(`Cancel ${s.movie.title} at ${formatTime(s.startsAt)}? Customers won't be able to book it.`)) return;
+    const what = `${s.movie.title} at ${formatTime(s.startsAt)}`;
+    const ask =
+      s.sold > 0
+        ? `Cancel ${what}?\n\n${plural(s.sold, "seat")} already booked. Every customer will get a full refund (ticket price and convenience fee) and an email. This can't be undone.`
+        : `Cancel ${what}? Customers won't be able to book it.`;
+    if (!confirm(ask)) return;
     setBusy(true);
     setError(null);
     try {
-      await api(`/partner/shows/${s.id}/cancel`, { method: "POST" });
-      onCancelled();
+      let r = await api<CancelShowResult>(`/partner/shows/${s.id}/cancel`, { method: "POST" });
+      setProgress(r);
+      // Refunds go out a few at a time; keep going while each round makes progress.
+      while (r.remaining > 0) {
+        const before = r.remaining;
+        r = await api<CancelShowResult>(`/partner/shows/${s.id}/refunds`, { method: "POST" });
+        setProgress(r);
+        if (r.remaining >= before) break;
+      }
+      onCancelled(
+        r.bookings === 0
+          ? `${what} is cancelled.`
+          : r.remaining === 0
+            ? `${what} is cancelled. ${plural(r.bookings, "customer")} refunded in full and emailed.`
+            : `${what} is cancelled. ${plural(r.bookings - r.remaining, "customer")} refunded so far; the other ${r.remaining} will be refunded automatically within a few hours.`,
+      );
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -149,12 +190,14 @@ function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owne
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-2xl border border-edge bg-panel p-4 sm:flex-row sm:items-center sm:justify-between">
+    <li
+      className={`flex flex-col gap-3 rounded-2xl border border-edge bg-panel p-4 sm:flex-row sm:items-center sm:justify-between ${cancelled ? "opacity-70" : ""}`}
+    >
       <div className="flex min-w-0 flex-col gap-1">
         <span className="font-semibold text-white">
           {formatTime(s.startsAt)} <span className="font-normal text-muted">– {formatTime(s.endsAt)}</span>
         </span>
-        <span className="truncate text-fg">{s.movie.title}</span>
+        <span className={`truncate text-fg ${cancelled ? "line-through" : ""}`}>{s.movie.title}</span>
         <span className="text-sm text-muted">
           {s.language} · {s.format} ·{" "}
           {Object.entries(s.prices)
@@ -163,20 +206,28 @@ function ShowRow({ show: s, owner, now, onCancelled }: { show: PartnerShow; owne
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-4">
-        <span className="text-sm text-fg2">
-          <span className="font-semibold text-white">{s.sold}</span> / {s.screen.capacity} sold
-        </span>
-        {owner && !started && s.sold === 0 && (
+        {cancelled ? (
+          <span className="text-sm text-warn-fg">Cancelled · customers get full refunds</span>
+        ) : (
+          <span className="text-sm text-fg2">
+            <span className="font-semibold text-white">{s.sold}</span> / {s.screen.capacity} sold
+          </span>
+        )}
+        {owner && !started && !cancelled && (
           <button
             type="button"
             onClick={cancel}
             disabled={busy}
             className="min-h-11 rounded-xl border border-edge px-4 text-sm font-semibold text-fg hover:border-red-400 disabled:opacity-60"
           >
-            {busy ? "Cancelling…" : "Cancel show"}
+            {!busy
+              ? "Cancel show"
+              : progress && progress.bookings > 0
+                ? `Refunding ${progress.bookings - progress.remaining} of ${progress.bookings}…`
+                : "Cancelling…"}
           </button>
         )}
-        {started && <span className="text-sm text-muted">Started</span>}
+        {started && !cancelled && <span className="text-sm text-muted">Started</span>}
       </div>
       {error && (
         <p role="alert" className="text-sm text-red-300 sm:basis-full">

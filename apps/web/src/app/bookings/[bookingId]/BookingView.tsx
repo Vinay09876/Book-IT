@@ -60,21 +60,34 @@ export function BookingView({ bookingId }: { bookingId: string }) {
 
   const b = load.booking;
   const backHref = `/${b.city.slug}/movies/${b.movie.slug}`;
+  const showCancelled = b.show.status === "cancelled";
   const banner = {
     confirmed: { tone: "ok", title: "Booking confirmed", text: "Show this code at the theatre entrance." },
     pending: { tone: "wait", title: "Confirming your payment…", text: "This usually takes a few seconds. Don't pay again." },
-    refunded: {
-      tone: "bad",
-      title: "Seats were taken: payment refunded",
-      text: "Someone got these seats just before your payment completed. The full amount is refunded to your account (5–7 working days).",
-    },
+    refunded: showCancelled
+      ? {
+          tone: "bad",
+          title: "Show cancelled: payment refunded",
+          text: "The theatre cancelled this show. Your full payment, including the convenience fee, is refunded to your account (5–7 working days).",
+        }
+      : {
+          tone: "bad",
+          title: "Seats were taken: payment refunded",
+          text: "Someone got these seats just before your payment completed. The full amount is refunded to your account (5–7 working days).",
+        },
     failed: {
       tone: "bad",
       title: "Booking failed",
       text: "Your payment couldn't be matched to seats. If money was debited, it is refunded automatically within 5–7 working days.",
     },
     expired: { tone: "bad", title: "Booking expired", text: "The seat hold ran out before payment. No money was taken." },
-    cancelled: { tone: "bad", title: "Booking cancelled", text: "" },
+    cancelled: showCancelled
+      ? {
+          tone: "bad",
+          title: "Show cancelled: refund on its way",
+          text: "The theatre cancelled this show. We're refunding your full payment, including the convenience fee. It usually reaches your account in 5–7 working days.",
+        }
+      : { tone: "bad", title: "Booking cancelled", text: "" },
   }[b.status];
 
   return (

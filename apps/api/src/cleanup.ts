@@ -1,10 +1,11 @@
 /**
- * Hourly housekeeping (Cloudflare cron trigger, free): mark unpaid bookings as expired and
- * delete old login codes and sessions. Seats themselves are freed by the Durable Object
+ * Hourly housekeeping (Cloudflare cron trigger, free): mark unpaid bookings as expired,
+ * delete old login codes and sessions, and finish refunds for cancelled shows. Seats themselves are freed by the Durable Object
  * after 8 minutes; this only tidies the database so reports stay accurate.
  */
 import { and, eq, lt } from "drizzle-orm";
 import { createDb, schema as s } from "@bookit/db";
+import { refundCancelledBookings } from "./refunds";
 import type { Bindings } from "./types";
 
 /** Unpaid bookings become "expired" this long after their seat hold ends. The gap leaves time
@@ -25,7 +26,13 @@ export async function cleanup(env: Bindings) {
       .returning({ id: s.bookings.id });
     const otps = await db.delete(s.emailOtps).where(lt(s.emailOtps.expiresAt, new Date(now - 86_400_000))).returning({ id: s.emailOtps.id });
     const sessions = await db.delete(s.sessions).where(lt(s.sessions.expiresAt, new Date(now))).returning({ id: s.sessions.id });
-    console.log(`cleanup: ${expired.length} bookings expired, ${otps.length} login codes and ${sessions.length} sessions deleted`);
+    // Refunds for cancelled shows that the Partner Panel didn't finish (at most 15 per hour here,
+    // to stay within the 50 outside calls a Worker run may make).
+    const refunds = await refundCancelledBookings(env, db, { limit: 15 });
+    console.log(
+      `cleanup: ${expired.length} bookings expired, ${otps.length} login codes and ${sessions.length} sessions deleted, ` +
+        `${refunds.refunded} show-cancel refunds sent (${refunds.remaining} left)`,
+    );
   } finally {
     await db.$client.end({ timeout: 5 });
   }

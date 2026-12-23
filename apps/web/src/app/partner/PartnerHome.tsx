@@ -19,7 +19,7 @@ export function PartnerHome() {
           <TheatreList key={user.id} />
           {user.role === "admin" && (
             <Link href="/admin" className="text-sm font-semibold text-accent-soft hover:text-white">
-              Admin: approve theatres →
+              Admin: theatres and movies →
             </Link>
           )}
         </>

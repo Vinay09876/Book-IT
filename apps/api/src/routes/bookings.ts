@@ -29,7 +29,7 @@ import {
   verifyPaymentSignature,
   verifyWebhookSignature,
 } from "../razorpay";
-import { emailConfigured, sendRefundNotice, sendTicket } from "../email";
+import { emailConfigured, sendRefundNotice, sendShowCancelled, sendTicket } from "../email";
 import { seatsFor } from "../seats";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
@@ -142,7 +142,7 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
       .update(s.bookings)
       .set({ status: refunded ? "refunded" : "failed", paymentId, cancelledAt: new Date() })
       .where(eq(s.bookings.id, b.id));
-    if (refunded) await emailRefund(c, db, b.id);
+    if (refunded) await emailRefund(c, db, b.id, reason);
     return { status: refunded ? "refunded" : "failed", reason };
   };
 
@@ -241,22 +241,31 @@ async function emailTicket(c: Context<AppEnv>, db: Db, bookingId: string) {
   }
 }
 
-async function emailRefund(c: Context<AppEnv>, db: Db, bookingId: string) {
+async function emailRefund(c: Context<AppEnv>, db: Db, bookingId: string, reason: string) {
   if (!emailConfigured(c.env)) return;
   try {
     const [r] = await db
-      .select({ email: s.users.email, title: s.movies.title, totalPaise: s.bookings.totalPaise })
+      .select({
+        email: s.users.email,
+        title: s.movies.title,
+        totalPaise: s.bookings.totalPaise,
+        theatreName: s.theatres.name,
+        startsAt: s.shows.startsAt,
+      })
       .from(s.bookings)
       .innerJoin(s.users, eq(s.users.id, s.bookings.userId))
       .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
       .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+      .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
       .where(eq(s.bookings.id, bookingId))
       .limit(1);
     if (!r) return;
+    const url = bookingUrl(c, bookingId);
     c.executionCtx.waitUntil(
-      sendRefundNotice(c.env, r.email, r.title, r.totalPaise, bookingUrl(c, bookingId)).catch((e) =>
-        console.error("Refund email failed", bookingId, e),
-      ),
+      (reason === "show_cancelled"
+        ? sendShowCancelled(c.env, { to: r.email, movieTitle: r.title, theatreName: r.theatreName, startsAt: r.startsAt, totalPaise: r.totalPaise, bookingUrl: url })
+        : sendRefundNotice(c.env, r.email, r.title, r.totalPaise, url)
+      ).catch((e) => console.error("Refund email failed", bookingId, e)),
     );
   } catch (e) {
     console.error("Refund email: could not load booking", bookingId, e);
@@ -357,7 +366,14 @@ bookings.get("/bookings/:id", withDb, async (c) => {
     .get("db")
     .select({
       b: s.bookings,
-      show: { id: s.shows.id, startsAt: s.shows.startsAt, language: s.shows.language, format: s.shows.format, screen: s.screens.name },
+      show: {
+        id: s.shows.id,
+        startsAt: s.shows.startsAt,
+        language: s.shows.language,
+        format: s.shows.format,
+        screen: s.screens.name,
+        status: s.shows.status,
+      },
       movie: { title: s.movies.title, slug: s.movies.slug, certificate: s.movies.certificate, posterUrl: s.movies.posterUrl },
       theatre: { name: s.theatres.name, address: s.theatres.address },
       city: { name: s.cities.name, slug: s.cities.slug },

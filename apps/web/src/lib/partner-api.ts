@@ -42,8 +42,13 @@ const MESSAGES: Record<string, string> = {
   city_locked: "An approved theatre can’t move to another city. Please contact support.",
   too_many_pending: "You already have 3 theatres waiting for approval.",
   invalid_body: "Please check the highlighted fields.",
-  show_has_bookings: "Customers have already booked this show, so it can’t be cancelled here. Please contact Book It support.",
   show_started: "This show has already started.",
+  show_not_cancelled: "This show isn’t cancelled.",
+  already_member: "This person is already part of your theatre.",
+  too_many_staff: "A theatre can have up to 20 staff. Remove someone first.",
+  movie_exists: "This movie is already in Book It.",
+  duration_locked: "Shows are scheduled for this movie, so its running time can’t change now.",
+  wikidata_unavailable: "Couldn’t reach Wikidata. Try again in a minute, or enter the details yourself.",
 };
 
 export function errorMessage(e: unknown): string {

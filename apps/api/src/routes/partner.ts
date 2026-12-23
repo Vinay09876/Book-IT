@@ -1,7 +1,7 @@
 /**
  * Partner panel API: theatre owners apply, manage their theatre profile and screens.
  * Every route re-checks the session in the database and the caller's membership of the
- * theatre (owner or staff). Changes need "owner".
+ * theatre (owner or staff). Changes need "owner"; staff can see shows and scan tickets.
  *
  *   POST /partner/theatres                  apply (theatre starts as "pending" until an admin approves)
  *   GET  /partner/theatres                  my theatres (with screens)
@@ -13,15 +13,23 @@
  *   GET  /partner/movies                    movies a theatre can schedule
  *   GET  /partner/theatres/:id/shows        the schedule (?from=YYYY-MM-DD&days=7, India dates)
  *   POST /partner/theatres/:id/shows        schedule one movie on one screen for dates × times (owner)
- *   POST /partner/shows/:id/cancel          cancel a show nobody has booked yet (owner)
+ *   POST /partner/shows/:id/cancel          cancel a show; its customers get full refunds (owner)
+ *   POST /partner/shows/:id/refunds         send the next few refunds for a cancelled show (owner)
+ *   GET  /partner/theatres/:id/members      owner and staff (owner)
+ *   POST /partner/theatres/:id/members      add staff by email (owner)
+ *   DELETE /partner/theatres/:id/members/:userId  remove staff (owner)
  *   GET  /partner/theatres/:id/sales        sales by show date (?from=&to=, India dates) (owner)
  *   POST /partner/checkin                   scan a ticket at the gate (owner or staff of its theatre)
  */
 import { Hono, type Context } from "hono";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { schema as s } from "@bookit/db";
 import {
+  addStaffSchema,
   checkinSchema,
+  MAX_STAFF_PER_THEATRE,
+  type CancelShowResult,
+  type TheatreMember,
   CHECKIN_OPENS_MIN,
   layoutSeatIds,
   SALES_MAX_DAYS,
@@ -39,6 +47,8 @@ import {
   type SchedulableMovie,
 } from "@bookit/shared";
 import { withDb, type Db } from "../db";
+import { sendStaffInvite } from "../email";
+import { refundCancelledBookings } from "../refunds";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
 
@@ -452,33 +462,157 @@ partner.post("/theatres/:id/shows", async (c) => {
   return c.json(result, result.created ? 201 : 200);
 });
 
+/** The show, if the caller owns its theatre. */
+async function ownedShow(db: Db, userId: string, showId: string) {
+  if (!uuid.test(showId)) return { error: "not_found" as const };
+  const [show] = await db
+    .select({ theatreId: s.shows.theatreId, status: s.shows.status, startsAt: s.shows.startsAt })
+    .from(s.shows)
+    .where(eq(s.shows.id, showId));
+  const role = show ? await memberRole(db, userId, show.theatreId) : null;
+  if (!show || !role) return { error: "not_found" as const };
+  if (role !== "owner") return { error: "owner_only" as const };
+  return { show };
+}
+
+const cancelledBookings = async (db: Db, showId: string) =>
+  (
+    await db
+      .select({ n: count() })
+      .from(s.bookings)
+      .where(and(eq(s.bookings.showId, showId), inArray(s.bookings.status, ["cancelled", "refunded"]), isNotNull(s.bookings.ticketCode)))
+  )[0]?.n ?? 0;
+
+/**
+ * Cancel a show. Its confirmed bookings are cancelled in the same transaction and every customer
+ * gets a full refund (ticket + fee) and an email; the first few refunds go out in this request.
+ */
 partner.post("/shows/:id/cancel", async (c) => {
   const user = await requireUser(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
   const db = c.get("db");
   const id = c.req.param("id");
-  if (!uuid.test(id)) return c.json({ error: "not_found" }, 404);
-  const [show] = await db.select({ theatreId: s.shows.theatreId, status: s.shows.status, startsAt: s.shows.startsAt }).from(s.shows).where(eq(s.shows.id, id));
-  const role = show ? await memberRole(db, user.id, show.theatreId) : null;
-  if (!show || !role) return c.json({ error: "not_found" }, 404);
-  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
-  if (show.status === "cancelled") return c.json({ ok: true });
-  if (show.startsAt.getTime() <= Date.now()) return c.json({ error: "show_started" }, 409);
+  const found = await ownedShow(db, user.id, id);
+  if ("error" in found) return c.json({ error: found.error }, found.error === "owner_only" ? 403 : 404);
+  const { show } = found;
 
-  // Cancel only while nobody holds a ticket. The row lock makes a payment being confirmed right
-  // now either finish first (then we see its seats and stop) or see "cancelled" and refund.
-  const HasBookings = class extends Error {};
-  try {
+  if (show.status === "scheduled") {
+    if (show.startsAt.getTime() <= Date.now()) return c.json({ error: "show_started" }, 409);
+    // Taking the show's row lock makes a payment being confirmed right now either finish first
+    // (then its booking is cancelled here too) or see "cancelled" and refund itself.
     await db.transaction(async (tx) => {
       await tx.update(s.shows).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(s.shows.id, id), eq(s.shows.status, "scheduled")));
-      const [n] = await tx.select({ n: count() }).from(s.bookedSeats).where(eq(s.bookedSeats.showId, id));
-      if ((n?.n ?? 0) > 0) throw new HasBookings();
+      await tx
+        .update(s.bookings)
+        .set({ status: "cancelled", cancelledAt: new Date() })
+        .where(and(eq(s.bookings.showId, id), eq(s.bookings.status, "confirmed")));
     });
-  } catch (e) {
-    if (e instanceof HasBookings) return c.json({ error: "show_has_bookings" }, 409);
-    throw e;
   }
-  return c.json({ ok: true });
+  const { remaining } = await refundCancelledBookings(c.env, db, { showId: id });
+  return c.json({ ok: true, bookings: await cancelledBookings(db, id), remaining } satisfies CancelShowResult);
+});
+
+/** Send the next few refunds for a cancelled show (the panel calls this until none remain). */
+partner.post("/shows/:id/refunds", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const id = c.req.param("id");
+  const found = await ownedShow(db, user.id, id);
+  if ("error" in found) return c.json({ error: found.error }, found.error === "owner_only" ? 403 : 404);
+  if (found.show.status !== "cancelled") return c.json({ error: "show_not_cancelled" }, 409);
+  const { remaining } = await refundCancelledBookings(c.env, db, { showId: id });
+  return c.json({ ok: true, bookings: await cancelledBookings(db, id), remaining } satisfies CancelShowResult);
+});
+
+// ---------- staff ----------
+partner.get("/theatres/:id/members", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const theatreId = c.req.param("id");
+  const role = await memberRole(db, user.id, theatreId);
+  if (!role) return c.json({ error: "not_found" }, 404);
+  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
+  return c.json({ members: await listMembers(db, theatreId) });
+});
+
+async function listMembers(db: Db, theatreId: string): Promise<TheatreMember[]> {
+  const rows = await db
+    .select({
+      userId: s.users.id,
+      email: s.users.email,
+      name: s.users.name,
+      role: s.theatreMembers.role,
+      signedIn: s.users.emailVerified,
+      addedAt: s.theatreMembers.createdAt,
+    })
+    .from(s.theatreMembers)
+    .innerJoin(s.users, eq(s.users.id, s.theatreMembers.userId))
+    .where(eq(s.theatreMembers.theatreId, theatreId))
+    .orderBy(desc(s.theatreMembers.role), asc(s.theatreMembers.createdAt));
+  return rows.map((r) => ({ ...r, addedAt: r.addedAt.toISOString() }));
+}
+
+/** Add a staff member by email. They may not have an account yet: it is created, and they sign in with that email. */
+partner.post("/theatres/:id/members", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const theatreId = c.req.param("id");
+  const role = await memberRole(db, user.id, theatreId);
+  if (!role) return c.json({ error: "not_found" }, 404);
+  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
+  const body = addStaffSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body", details: body.error.issues }, 400);
+  const { email } = body.data;
+
+  const members = await listMembers(db, theatreId);
+  if (members.some((m) => m.email.toLowerCase() === email)) return c.json({ error: "already_member" }, 409);
+  if (members.filter((m) => m.role === "staff").length >= MAX_STAFF_PER_THEATRE) return c.json({ error: "too_many_staff" }, 409);
+
+  await db.transaction(async (tx) => {
+    // A new address gets an unverified account; signing in with it later verifies it.
+    const rows = await tx.execute<{ id: string; role: string }>(sql`
+      INSERT INTO users (email) VALUES (${email})
+      ON CONFLICT ((lower(email))) DO UPDATE SET updated_at = now()
+      RETURNING id, role`);
+    const u = (rows as unknown as { id: string; role: string }[])[0]!;
+    await tx.insert(s.theatreMembers).values({ theatreId, userId: u.id, role: "staff" }).onConflictDoNothing();
+    if (u.role === "customer") await tx.update(s.users).set({ role: "partner" }).where(eq(s.users.id, u.id));
+  });
+
+  const [t] = await db.select({ name: s.theatres.name }).from(s.theatres).where(eq(s.theatres.id, theatreId));
+  const origin = c.env.WEB_ORIGINS.split(",")[0]!.trim();
+  c.executionCtx.waitUntil(
+    sendStaffInvite(c.env, email, t!.name, `${origin}/partner`).catch((e) => console.error("Staff invite email failed", e)),
+  );
+  return c.json({ members: await listMembers(db, theatreId) }, 201);
+});
+
+partner.delete("/theatres/:id/members/:userId", async (c) => {
+  const user = await requireUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  const db = c.get("db");
+  const theatreId = c.req.param("id");
+  const memberId = c.req.param("userId");
+  const role = await memberRole(db, user.id, theatreId);
+  if (!role) return c.json({ error: "not_found" }, 404);
+  if (role !== "owner") return c.json({ error: "owner_only" }, 403);
+  if (!uuid.test(memberId)) return c.json({ error: "not_found" }, 404);
+
+  await db.transaction(async (tx) => {
+    // Owners can't be removed here (that would leave a theatre with nobody in charge).
+    const removed = await tx
+      .delete(s.theatreMembers)
+      .where(and(eq(s.theatreMembers.theatreId, theatreId), eq(s.theatreMembers.userId, memberId), eq(s.theatreMembers.role, "staff")))
+      .returning({ userId: s.theatreMembers.userId });
+    if (!removed.length) return;
+    // No theatres left: back to an ordinary customer account (admins stay admins).
+    const [left] = await tx.select({ n: count() }).from(s.theatreMembers).where(eq(s.theatreMembers.userId, memberId));
+    if (!left?.n) await tx.update(s.users).set({ role: "customer" }).where(and(eq(s.users.id, memberId), eq(s.users.role, "partner")));
+  });
+  return c.json({ members: await listMembers(db, theatreId) });
 });
 
 // ---------- sales ----------
@@ -531,7 +665,7 @@ partner.get("/theatres/:id/sales", async (c) => {
       })
       .from(s.bookings)
       .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
-      .where(and(inRange, inArray(s.bookings.status, ["confirmed", "refunded"])))
+      .where(and(inRange, inArray(s.bookings.status, ["confirmed", "refunded", "cancelled"]), isNotNull(s.bookings.ticketCode)))
       .orderBy(desc(s.bookings.confirmedAt))
       .limit(2000),
   ]);
@@ -551,7 +685,8 @@ partner.get("/theatres/:id/sales", async (c) => {
     report.bookings.push({
       id: b.id,
       ticketCode: b.ticketCode,
-      status: b.status as "confirmed" | "refunded",
+      // "cancelled" = the show was cancelled and the refund is on its way.
+      status: b.status === "confirmed" ? "confirmed" : "refunded",
       channel: b.channel,
       seats: b.seats,
       ticketPaise: b.ticketPaise,

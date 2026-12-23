@@ -3,10 +3,11 @@ import Link from "next/link";
 import { AccountButton } from "@/components/AccountButton";
 import { Logo } from "@/components/Logo";
 import { SiteFooter } from "@/components/SiteFooter";
+import { AdminNav } from "./AdminNav";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Book It Admin" }, robots: { index: false } };
 
-/** Book It staff area: approve theatres. Static page; data loads in the browser. */
+/** Book It staff area: approve theatres, add and edit movies. Static pages; data loads in the browser. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
@@ -21,6 +22,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
       </header>
+      <AdminNav />
       <div className="flex flex-1 flex-col">{children}</div>
       <SiteFooter />
     </>

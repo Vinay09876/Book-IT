@@ -69,10 +69,15 @@ function Theatre({ id }: { id: string }) {
       )}
 
       {theatre.screens.length > 0 && (
-        <nav aria-label="Manage" className="grid gap-3 sm:grid-cols-3">
-          <Tile href={`/partner/shows?theatre=${theatre.id}`} title="Shows" text="Schedule shows and set prices" />
-          {owner && <Tile href={`/partner/sales?theatre=${theatre.id}`} title="Sales" text="Tickets sold and money collected" />}
+        <nav aria-label="Manage" className="grid gap-3 sm:grid-cols-2">
+          <Tile
+            href={`/partner/shows?theatre=${theatre.id}`}
+            title="Shows"
+            text={owner ? "Schedule shows and set prices" : "Today’s and upcoming shows"}
+          />
           <Tile href={`/partner/scan?theatre=${theatre.id}`} title="Scan tickets" text="Check customers in at the gate" />
+          {owner && <Tile href={`/partner/sales?theatre=${theatre.id}`} title="Sales" text="Tickets sold and money collected" />}
+          {owner && <Tile href={`/partner/staff?theatre=${theatre.id}`} title="Staff" text="Let your gate staff scan tickets" />}
         </nav>
       )}
 

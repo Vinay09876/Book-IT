@@ -62,3 +62,11 @@ export async function verifyPaymentSignature(env: Bindings, orderId: string, pay
 export async function verifyWebhookSignature(env: Bindings, rawBody: string, signature: string) {
   return safeEqual(await hmacHex(env.RAZORPAY_WEBHOOK_SECRET!, rawBody), signature);
 }
+
+/** True if the whole payment has already been refunded (e.g. an earlier attempt worked but wasn't recorded). */
+export async function paymentFullyRefunded(env: Bindings, paymentId: string) {
+  const res = await fetch(`${api(env)}/payments/${encodeURIComponent(paymentId)}`, { headers: { authorization: authHeader(env) } });
+  if (!res.ok) return false;
+  const p = (await res.json()) as { amount?: number; amount_refunded?: number };
+  return !!p.amount && (p.amount_refunded ?? 0) >= p.amount;
+}

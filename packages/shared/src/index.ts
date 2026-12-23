@@ -6,3 +6,4 @@ export * from "./wikidata";
 export * from "./auth";
 export * from "./booking";
 export * from "./partner";
+export * from "./movies";

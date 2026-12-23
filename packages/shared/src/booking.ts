@@ -38,7 +38,7 @@ export interface BookingDetails {
   paymentId: string | null;
   confirmedAt: string | null;
   createdAt: string;
-  show: { id: string; startsAt: string; language: string; format: string; screen: string };
+  show: { id: string; startsAt: string; language: string; format: string; screen: string; status: "scheduled" | "cancelled" };
   movie: { title: string; slug: string; certificate: string | null; posterUrl: string | null };
   theatre: { name: string; address: string };
   city: { name: string; slug: string };
