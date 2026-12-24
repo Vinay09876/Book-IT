@@ -8,7 +8,7 @@ const LINKS = [
   { href: "/privacy", label: "Privacy Policy" },
   { href: "/refund-policy", label: "Refund & Cancellation" },
   { href: "/shipping-policy", label: "Shipping & Delivery" },
-  { href: "/partner", label: "For theatres" },
+  { href: "/for-theatres", label: "For theatres" },
 ];
 
 export function SiteFooter() {

@@ -1,5 +1,5 @@
 /** Transactional email via Resend's HTTP API (no SDK: keeps the Worker small). */
-import { APP_TIMEZONE, formatPaise, OTP_MINUTES, ticketQrPayload } from "@bookit/shared";
+import { APP_TIMEZONE, formatPaise, OTP_MINUTES, STATEMENT_NAME, ticketQrPayload } from "@bookit/shared";
 import { base64, qrPng } from "./qr-png";
 import type { Bindings } from "./types";
 
@@ -110,6 +110,7 @@ export async function sendTicket(env: Bindings, t: TicketEmail) {
     </table>
     <a href="${t.bookingUrl}" style="display:block;text-align:center;background:#5b8cff;color:#06101f;font-weight:700;text-decoration:none;padding:12px;border-radius:10px">View ticket</a>
     <p style="margin:16px 0 0;color:#9aa8c4;font-size:12px">Show this QR code at the theatre entrance. Please arrive 15 minutes early.</p>
+    <p style="margin:8px 0 0;color:#9aa8c4;font-size:12px">Your bank statement shows this payment as “${STATEMENT_NAME}” (Book It).</p>
   </div>`;
   const text = [
     `Booking confirmed: ${t.movieTitle}`,
@@ -118,6 +119,7 @@ export async function sendTicket(env: Bindings, t: TicketEmail) {
     `Theatre: ${t.theatreName}, ${t.theatreAddress} (${t.screenName})`,
     `Seats: ${seats}`,
     `Total paid: ${formatPaise(t.totalPaise)}`,
+    `Your bank statement shows this payment as "${STATEMENT_NAME}" (Book It).`,
     `View ticket: ${t.bookingUrl}`,
   ].join("\n");
   return send(env, t.to, `Your tickets: ${t.movieTitle}, ${when(t.startsAt)}`, html, text, [

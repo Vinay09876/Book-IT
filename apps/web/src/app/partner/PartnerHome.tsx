@@ -49,7 +49,10 @@ function TheatreList() {
           <li>Customers book and pay online; you see every sale</li>
         </ul>
         <p className="text-sm text-muted">
-          Tell us about your theatre. We review every application, usually within 2 working days.
+          Tell us about your theatre. We review every application, usually within 2 working days.{" "}
+          <Link href="/for-theatres" className="font-semibold text-accent-soft hover:text-white">
+            How it works and what it costs (nothing) →
+          </Link>
         </p>
         <Link href="/partner/apply" className="flex min-h-12 items-center rounded-xl bg-accent px-6 font-semibold text-on-accent hover:bg-accent-soft">
           Register your theatre

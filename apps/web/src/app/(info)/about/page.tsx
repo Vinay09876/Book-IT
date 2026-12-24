@@ -42,7 +42,7 @@ export default function AboutPage() {
       </Section>
       <Section title="For theatres">
         <p>
-          Run a cinema and want to sell tickets on Book It? <Link href="/contact">Contact us</Link>. We’d love to have you.
+          Run a cinema? List it on Book It for free and keep 100% of the ticket price. <Link href="/for-theatres">See how it works</Link>.
         </p>
       </Section>
     </InfoPage>

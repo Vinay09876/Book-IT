@@ -19,6 +19,7 @@ import {
   type SeatLayout,
   type ShowPrices,
   type ShowSeatState,
+  STATEMENT_NAME,
 } from "@bookit/shared";
 
 /** Fallback refresh, used only while the live connection is down. */
@@ -602,7 +603,7 @@ function Summary({
           </div>
           <span className="text-[11px] text-muted">
             {feePaise > 0 ? `+ ${formatPaise(feePaise)} convenience fee per ticket. ` : ""}Seats are held for{" "}
-            {SEAT_HOLD_MINUTES} minutes while you pay.
+            {SEAT_HOLD_MINUTES} minutes while you pay. Your bank statement shows the payment as “{STATEMENT_NAME}” (Book It).
           </span>
         </>
       )}

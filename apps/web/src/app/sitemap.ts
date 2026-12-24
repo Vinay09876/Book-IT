@@ -9,7 +9,7 @@ import { SITE_URL } from "@/lib/seo";
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection(); // built per request from cached data (see lib/api.ts: no pre-built pages on Workers)
-  const info = ["/about", "/contact", "/terms", "/privacy", "/refund-policy", "/shipping-policy"].map((p) => ({ url: `${SITE_URL}${p}`, changeFrequency: "yearly" as const, priority: 0.2 }));
+  const info = ["/about", "/contact", "/terms", "/privacy", "/refund-policy", "/shipping-policy", "/for-theatres"].map((p) => ({ url: `${SITE_URL}${p}`, changeFrequency: "yearly" as const, priority: 0.2 }));
   let cities: Awaited<ReturnType<typeof getCities>> = [];
   try {
     cities = (await getCities()).filter((c) => c.theatres > 0);

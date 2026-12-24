@@ -32,3 +32,10 @@ export type Certificate = (typeof CERTIFICATES)[number];
 
 export const SHOW_FORMATS = ["2D", "3D", "IMAX 2D", "IMAX 3D", "4DX"] as const;
 export type ShowFormat = (typeof SHOW_FORMATS)[number];
+
+/**
+ * The name customers' bank/UPI statements show for our payments (Razorpay "billing name").
+ * Razorpay requires it to match the owner's PAN while Book It is run by an individual.
+ * Change it here if Razorpay later approves "Book It" (e.g. after registering the business).
+ */
+export const STATEMENT_NAME = "Vinay Srinivas Ippakayala";

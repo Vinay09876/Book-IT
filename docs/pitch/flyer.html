@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book It for theatres</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 210mm; height: 297mm; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif; color: #0b1428; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    display: flex; flex-direction: column;
+  }
+  .top { background: #0b1428; color: #fff; padding: 10mm 14mm 8mm; }
+  .brand { font-size: 22pt; font-weight: 800; letter-spacing: -0.5px; }
+  .brand span { color: #5b8cff; }
+  .kicker { margin-top: 4mm; font-size: 10pt; font-weight: 700; letter-spacing: 2px; color: #7fa6ff; text-transform: uppercase; }
+  h1 { margin-top: 2mm; font-size: 24pt; line-height: 1.15; font-weight: 800; }
+  .lead { margin-top: 3mm; font-size: 10.5pt; line-height: 1.5; color: #c9d3e6; max-width: 165mm; }
+  .promises { display: flex; gap: 4mm; margin-top: 5mm; }
+  .promise { flex: 1; border: 1px solid #24345a; border-radius: 4mm; padding: 3mm 5mm; background: #101c38; }
+  .promise b { display: block; font-size: 18pt; font-weight: 800; color: #fff; }
+  .promise span { font-size: 9.5pt; color: #c9d3e6; }
+  .body { flex: 1; padding: 7mm 14mm 0; display: flex; flex-direction: column; gap: 5mm; }
+  h2 { font-size: 13pt; font-weight: 800; margin-bottom: 2.5mm; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 6mm; }
+  .item { font-size: 9.5pt; line-height: 1.4; padding-left: 5mm; position: relative; }
+  .item::before { content: ""; position: absolute; left: 0; top: 2mm; width: 2.2mm; height: 2.2mm; border-radius: 50%; background: #5b8cff; }
+  .item b { display: block; font-size: 10pt; }
+  .steps { display: flex; gap: 4mm; }
+  .step { flex: 1; border: 1px solid #d5ddef; border-radius: 4mm; padding: 3mm 4mm; font-size: 9.5pt; line-height: 1.4; }
+  .step i { display: inline-flex; width: 7mm; height: 7mm; border-radius: 50%; background: #e6edff; color: #2f5fd6; font-style: normal; font-weight: 800; align-items: center; justify-content: center; margin-bottom: 2mm; }
+  .step b { display: block; font-size: 10.5pt; margin-bottom: 1mm; }
+  .bottom { margin: 6mm 14mm 8mm; border-radius: 5mm; background: #0b1428; color: #fff; padding: 6mm 8mm; display: flex; align-items: center; gap: 8mm; }
+  .bottom .text { flex: 1; }
+  .bottom h3 { font-size: 16pt; font-weight: 800; }
+  .bottom p { margin-top: 2mm; font-size: 10.5pt; line-height: 1.6; color: #c9d3e6; }
+  .bottom p b { color: #fff; }
+  .qr { width: 34mm; text-align: center; font-size: 8pt; color: #c9d3e6; }
+  .qr img { width: 34mm; height: 34mm; border-radius: 2mm; display: block; margin-bottom: 1.5mm; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">Book<span>It</span></div>
+    <div class="kicker">For cinema theatres</div>
+    <h1>Sell your tickets online.<br>Keep every rupee of the ticket price.</h1>
+    <p class="lead">List your theatre on Book It for free. Customers in your city book seats from their phone and pay by UPI or card. You get 100% of the ticket price in your bank account every week, plus free software for your ticket window.</p>
+    <div class="promises">
+      <div class="promise"><b>100%</b><span>of the ticket price is yours</span></div>
+      <div class="promise"><b>₹0</b><span>setup, monthly fee or commission</span></div>
+      <div class="promise"><b>Weekly</b><span>payouts to your bank account</span></div>
+    </div>
+  </div>
+
+  <div class="body">
+    <section>
+      <h2>What you get</h2>
+      <div class="grid">
+        <div class="item"><b>Your exact seat layout</b>Classic, Premium, Recliner and Sofa seats, each with its own price.</div>
+        <div class="item"><b>No double booking</b>Online and counter sales share one live seat map.</div>
+        <div class="item"><b>Free counter software</b>Sell walk-in tickets on any phone or computer: cash, UPI or card.</div>
+        <div class="item"><b>QR scanning at the gate</b>Staff scan tickets with a phone camera. Each ticket enters once.</div>
+        <div class="item"><b>Sales reports</b>Every booking by show and day, plus a summary email at 8 AM daily.</div>
+        <div class="item"><b>Staff accounts</b>Up to 20 staff for counter and gate, without access to your money.</div>
+        <div class="item"><b>Optional rising prices</b>For big releases, prices can go up as seats fill, up to your limit.</div>
+        <div class="item"><b>Automatic refunds</b>Cancel a show and online customers are refunded automatically.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Start in 3 steps</h2>
+      <div class="steps">
+        <div class="step"><i>1</i><b>Apply in 5 minutes</b>Theatre name, address and phone. GST number is optional.</div>
+        <div class="step"><i>2</i><b>We approve</b>Usually within 2 working days. We help you set up your screens, free.</div>
+        <div class="step"><i>3</i><b>Add shows, start selling</b>Pick the movie, times and prices. Customers can book right away.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <div class="text">
+      <h3>Talk to us. No contract, no lock-in.</h3>
+      <p>Call or WhatsApp <b>+91 79775 45292</b><br>Email <b>support@vinaycode.com</b><br>Website <b>bookit.vinaycode.com/for-theatres</b></p>
+    </div>
+    <div class="qr"><img src="qr.svg" alt="QR code to bookit.vinaycode.com/for-theatres">Scan to register</div>
+  </div>
+</body>
+</html>
