@@ -15,6 +15,7 @@
   "vars": {
     "ENVIRONMENT": "production",
     "WEB_ORIGINS": "https://bookit.vinaycode.com",
+    "API_ORIGIN": "https://api.bookit.vinaycode.com",
     "COOKIE_DOMAIN": "bookit.vinaycode.com",
     "EMAIL_FROM": "Book It <tickets@vinaycode.com>"
   },
@@ -37,6 +38,10 @@
       "localConnectionString": "postgresql://unused:unused@localhost:5432/unused"
     }
   ],
+
+  // Movie posters uploaded by admins (routes/posters.ts). R2 free tier: 10 GB, plenty for posters.
+  // Local development keeps its own copy on disk (.wrangler/state), separate from production.
+  "r2_buckets": [{ "binding": "POSTERS", "bucket_name": "bookit-posters" }],
 
   // Only reachable on our own domain (no *.workers.dev or preview URLs).
   "workers_dev": false,

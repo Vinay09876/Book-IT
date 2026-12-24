@@ -40,7 +40,7 @@ export function Poster({
           {initial}
         </span>
       ) : posterUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- posters come from R2; image optimisation comes later
+        // eslint-disable-next-line @next/next/no-img-element -- posters are already shrunk to 600x900 on upload and served from R2
         <img src={posterUrl} alt={`${title} poster`} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
       ) : (
         <>

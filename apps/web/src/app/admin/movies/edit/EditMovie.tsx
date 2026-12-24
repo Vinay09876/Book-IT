@@ -7,6 +7,7 @@ import type { AdminMovie } from "@bookit/shared";
 import { api, errorMessage } from "@/lib/partner-api";
 import { AdminOnly } from "../../AdminOnly";
 import { MovieForm, MovieStatusBadge } from "../MovieForm";
+import { PosterUpload } from "./PosterUpload";
 
 export function EditMovie() {
   const params = useSearchParams();
@@ -18,7 +19,7 @@ export function EditMovie() {
 function Edit({ id, added }: { id: string; added: boolean }) {
   const [movie, setMovie] = useState<AdminMovie | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(added ? "Movie added." : null);
+  const [saved, setSaved] = useState<string | null>(added ? "Movie added. Now add its poster below." : null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -46,10 +47,10 @@ function Edit({ id, added }: { id: string; added: boolean }) {
           {saved} Customers see changes within a few minutes.
         </p>
       )}
+      <PosterUpload movie={movie} onChange={setMovie} />
       <MovieForm
         key={version}
         initial={movie}
-        posterUrl={movie.posterUrl}
         submitLabel="Save changes"
         onSubmit={async (values) => {
           setSaved(null);

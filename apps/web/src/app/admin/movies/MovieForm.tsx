@@ -30,13 +30,10 @@ const list = (t: string) =>
 /** The movie details form, used to add a movie (filled in from Wikidata) and to edit one. */
 export function MovieForm({
   initial,
-  posterUrl,
   submitLabel,
   onSubmit,
 }: {
   initial: MovieInput;
-  /** Set when editing: whether the movie has a poster yet. */
-  posterUrl?: string | null;
   submitLabel: string;
   onSubmit: (values: MovieInput) => Promise<void>;
 }) {
@@ -242,13 +239,6 @@ export function MovieForm({
           className={field}
         />
       </Field>
-
-      {posterUrl !== undefined && (
-        <p className="rounded-xl border border-edge p-4 text-sm text-fg2">
-          <b className="text-fg">Poster:</b> {posterUrl ? "added." : "not added yet. Until then the site shows a designed cover with the title."}{" "}
-          Poster upload will come here once image storage is set up; for now, send official posters to your developer.
-        </p>
-      )}
 
       <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
         <button

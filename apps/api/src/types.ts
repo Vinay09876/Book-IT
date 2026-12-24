@@ -23,6 +23,10 @@ export interface Bindings extends Omit<Env, Secrets> {
   RAZORPAY_WEBHOOK_SECRET?: string;
   /** Development tests only: a fake Razorpay server. Ignored outside development. */
   RAZORPAY_API_URL?: string;
+  /** Public API address for poster links. wrangler.jsonc in production, .dev.vars locally. */
+  API_ORIGIN?: string;
+  /** Movie posters (R2 bucket "bookit-posters", see routes/posters.ts). */
+  POSTERS: R2Bucket;
   /** Production: "bookit.vinaycode.com", so the web app and API share the login cookie. */
   COOKIE_DOMAIN?: string;
 }

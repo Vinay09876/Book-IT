@@ -7,6 +7,8 @@
  *   GET  /admin/movies/:id                  one movie, to edit
  *   POST /admin/movies                      add a movie
  *   PATCH /admin/movies/:id                 edit a movie
+ *   PUT  /admin/movies/:id/poster           upload the poster (raw JPEG/PNG/WebP body, up to 2 MB)
+ *   DELETE /admin/movies/:id/poster         remove the poster
  *   GET  /admin/wikidata/search?q=          find a film on Wikidata (free, CC0 data)
  *   GET  /admin/wikidata/:qid               a filled-in movie form from Wikidata + Wikipedia
  *   GET  /admin/payouts                     money owed to / paid to each theatre, per week (last 8 weeks)
@@ -34,6 +36,7 @@ import { addDays, mondayOf } from "../dates";
 import { sendPayoutSent, sendTheatreStatus } from "../email";
 import { mergeWeeks, owedByWeek, paidByWeek, recentWeeks, weekComplete } from "../payouts";
 import { loadSessionUser } from "../session";
+import { apiOrigin, MAX_POSTER_BYTES, posterKey, savePoster, sniffImage } from "./posters";
 import type { AppEnv } from "../types";
 
 export const admin = new Hono<AppEnv>();
@@ -253,6 +256,44 @@ admin.patch("/movies/:id", async (c) => {
     .set({ ...d, synopsis: d.synopsis || null, synopsisSource: d.synopsis ? d.synopsisSource : null, updatedAt: new Date() })
     .where(eq(s.movies.id, id))
     .returning();
+  return c.json(toAdminMovie(m!));
+});
+
+// ---------- posters ----------
+admin.put("/movies/:id/poster", async (c) => {
+  const id = c.req.param("id");
+  if (!uuid.test(id)) return c.json({ error: "not_found" }, 404);
+  if (Number(c.req.header("content-length") ?? 0) > MAX_POSTER_BYTES) return c.json({ error: "poster_too_big" }, 413);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.length > MAX_POSTER_BYTES) return c.json({ error: "poster_too_big" }, 413);
+  const ext = bytes.length > 12 ? sniffImage(bytes) : null;
+  if (!ext) return c.json({ error: "poster_not_image" }, 400);
+
+  const db = c.get("db");
+  const [before] = await db.select({ slug: s.movies.slug, posterUrl: s.movies.posterUrl }).from(s.movies).where(eq(s.movies.id, id)).limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+
+  const origin = apiOrigin(c);
+  const key = await savePoster(c.env.POSTERS, before.slug, bytes, ext);
+  const [m] = await db
+    .update(s.movies)
+    .set({ posterUrl: `${origin}/posters/${key}`, updatedAt: new Date() })
+    .where(eq(s.movies.id, id))
+    .returning();
+  const old = posterKey(before.posterUrl, origin);
+  if (old) c.executionCtx.waitUntil(c.env.POSTERS.delete(old));
+  return c.json(toAdminMovie(m!));
+});
+
+admin.delete("/movies/:id/poster", async (c) => {
+  const id = c.req.param("id");
+  if (!uuid.test(id)) return c.json({ error: "not_found" }, 404);
+  const db = c.get("db");
+  const [before] = await db.select({ posterUrl: s.movies.posterUrl }).from(s.movies).where(eq(s.movies.id, id)).limit(1);
+  if (!before) return c.json({ error: "not_found" }, 404);
+  const [m] = await db.update(s.movies).set({ posterUrl: null, updatedAt: new Date() }).where(eq(s.movies.id, id)).returning();
+  const old = posterKey(before.posterUrl, apiOrigin(c));
+  if (old) c.executionCtx.waitUntil(c.env.POSTERS.delete(old));
   return c.json(toAdminMovie(m!));
 });
 

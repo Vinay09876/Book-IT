@@ -13,6 +13,7 @@ import { partner } from "./routes/partner";
 import { bookings } from "./routes/bookings";
 import { seatsFor } from "./seats";
 import { catalog, loadShow } from "./routes/catalog";
+import { posters } from "./routes/posters";
 import { readSession } from "./session";
 import type { AppEnv, Bindings } from "./types";
 
@@ -48,6 +49,8 @@ const catalogCache = cache({ cacheName: "bookit-catalog", wait: false, onCacheNo
 for (const path of ["/cities", "/movies", "/movies/*"]) app.use(path, catalogCache, withDb);
 app.get("/shows/:showId", catalogCache, withDb);
 app.route("/", catalog);
+// Before `bookings`, whose "*" middleware marks everything after it no-store.
+app.route("/", posters);
 
 // ---------- live seats (Durable Object) ----------
 

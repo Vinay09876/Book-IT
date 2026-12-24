@@ -3,6 +3,9 @@ import { APP_TIMEZONE, formatPaise, OTP_MINUTES, ticketQrPayload } from "@bookit
 import { base64, qrPng } from "./qr-png";
 import type { Bindings } from "./types";
 
+/** Replies to any of our emails go here (Cloudflare Email Routing forwards it to the owner's inbox). */
+const SUPPORT_EMAIL = "support@vinaycode.com";
+
 interface Attachment {
   filename: string;
   content: string; // base64
@@ -18,6 +21,7 @@ async function send(env: Bindings, to: string, subject: string, html: string, te
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
       from: env.EMAIL_FROM ?? "Book It <tickets@vinaycode.com>",
+      reply_to: SUPPORT_EMAIL,
       to: [to],
       subject,
       html,
@@ -267,6 +271,7 @@ export async function sendBatch(env: Bindings, emails: { to: string; subject: st
       subject: e.subject,
       html: e.html,
       text: e.text,
+      reply_to: SUPPORT_EMAIL,
     }));
     const res = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",

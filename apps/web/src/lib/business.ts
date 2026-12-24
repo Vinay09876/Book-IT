@@ -8,17 +8,17 @@ export const BUSINESS = {
   website: "bookit.vinaycode.com",
   /** Registered as an Individual on Razorpay: the owner's name exactly as on the PAN card. */
   legalName: "Vinay Srinivas Ippakayala",
-  address: "[Full postal address, City, State, PIN code]",
+  address: "813, Hari Om Niwas Building, Balaji Nagar, Narpoli, Bhiwandi, Thane, Maharashtra 421305",
   /** Courts of this city decide disputes (Terms, "Governing law"). */
-  jurisdictionCity: "[City]",
-  supportEmail: "[support email address]",
-  supportPhone: "[support phone number]",
+  jurisdictionCity: "Thane",
+  supportEmail: "support@vinaycode.com",
+  supportPhone: "+91 79775 45292",
   supportHours: "10 AM to 7 PM IST, Monday to Saturday",
   /** Grievance Officer (required by India's IT Rules, 2021 and the DPDP Act, 2023). */
   grievanceOfficer: "Vinay Srinivas Ippakayala",
-  grievanceEmail: "[grievance email address]",
+  grievanceEmail: "support@vinaycode.com",
   /** Shown as "Last updated" on the policies. Change it whenever a policy changes. */
-  policiesUpdated: "22 December 2026",
+  policiesUpdated: "24 December 2026",
 } as const;
 
 export const isPlaceholder = (value: string) => value.startsWith("[");
