@@ -35,7 +35,7 @@ import { emailConfigured, sendRefundNotice, sendShowCancelled, sendTicket } from
 import { seatsFor } from "../seats";
 import { loadSessionUser } from "../session";
 import type { AppEnv } from "../types";
-import { loadShow } from "./catalog";
+import { bookableOnline, loadShow } from "./catalog";
 
 export const bookings = new Hono<AppEnv>();
 
@@ -74,7 +74,7 @@ bookings.post("/bookings", withDb, async (c) => {
 
   const show = await loadShow(db, showId);
   if (!show) return c.json({ error: "not_found" }, 404);
-  if (show.status !== "scheduled" || show.startsAt.getTime() <= Date.now()) return c.json({ error: "show_unavailable" }, 409);
+  if (!bookableOnline(show)) return c.json({ error: "show_unavailable" }, 409);
 
   const types = layoutSeatTypes(show.screen.layout);
   // Demand pricing: the price is the one in force when the seats were held.

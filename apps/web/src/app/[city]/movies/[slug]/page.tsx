@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { isUpcoming } from "@bookit/shared";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { AlreadyBooked } from "@/components/AlreadyBooked";
@@ -112,7 +113,7 @@ function MovieHero({ movie }: { movie: Movie }) {
             <Chip>{formatDuration(movie.durationMin)}</Chip>
             {release && (
               <Chip>
-                {movie.status === "coming_soon" ? "Releases" : "Released"} {release.day} {release.month}
+                {isUpcoming(movie) ? "Releases" : "Released"} {release.day} {release.month}
               </Chip>
             )}
           </div>
@@ -234,10 +235,10 @@ async function ShowtimesSection({
       <section id="showtimes" className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-8 sm:px-6">
         <div className="rounded-2xl border border-edge bg-panel p-6">
           <h2 className="font-display text-lg font-semibold text-white">
-            {movie.status === "coming_soon" ? "Bookings open soon" : `No shows in ${cityName} right now`}
+            {isUpcoming(movie) ? "Bookings open soon" : `No shows in ${cityName} right now`}
           </h2>
           <p className="mt-1 text-sm text-fg2">
-            {movie.status === "coming_soon"
+            {isUpcoming(movie)
               ? `Tickets go on sale as soon as theatres in ${cityName} add shows.`
               : "Check back later, or pick another movie."}
           </p>

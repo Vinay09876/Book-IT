@@ -1,5 +1,5 @@
 /**
- * Razorpay webhook: a paid booking must end as a ticket or a refund, even if we crash part-way.
+ * API tests. Movie lists, paused theatres, and the Razorpay webhook: a paid booking must end as a ticket or a refund, even if we crash part-way.
  * Runs the real route against an in-memory Postgres (PGlite) and a fake Razorpay server.
  * Never touches the test or live database. Run: npm test
  */
@@ -9,10 +9,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
+import { createDb } from "@bookit/db";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { Hono } from "hono";
 import { bookings } from "../src/routes/bookings";
+import { indiaToday } from "@bookit/shared";
+import { withDb } from "../src/db";
+import { bookableOnline, catalog, loadShow } from "../src/routes/catalog";
 import type { AppEnv } from "../src/types";
 
 const SECRET = "test-webhook-secret";
@@ -91,7 +95,7 @@ before(async () => {
 
   const id = async (sql: string, params: unknown[] = []) => (await one(`${sql} RETURNING id`, params)).id as string;
   const city = await id("INSERT INTO cities (name, slug, state) VALUES ('C', 'c', 'S')");
-  const theatre = await id("INSERT INTO theatres (city_id, name, slug, address) VALUES ($1, 'T', 't', 'addr')", [city]);
+  const theatre = await id("INSERT INTO theatres (city_id, name, slug, address, status) VALUES ($1, 'T', 't', 'addr', 'active')", [city]);
   const screen = await id("INSERT INTO screens (theatre_id, name, layout, capacity) VALUES ($1, 'S1', $2, 3)", [theatre, LAYOUT]);
   const movie = await id("INSERT INTO movies (title, slug, duration_min, languages) VALUES ('M', 'm', 120, '{Hindi}')");
   showId = await id(
@@ -172,4 +176,51 @@ test("a wrong signature is rejected and nothing is saved", async () => {
   assert.equal((await webhook(b.orderId, b.paymentId, b.eventId, "wrong")).status, 400);
   assert.equal(await statusOf(b.id), "pending");
   assert.equal((await one("SELECT count(*)::int AS n FROM payment_events", [])).n, 0);
+});
+
+test("a paused theatre's shows can't be booked, even from a direct link", async () => {
+  const db = createDb(env.DATABASE_URL as string);
+  try {
+    assert.equal(bookableOnline((await loadShow(db, showId))!), true);
+    await pg.exec("UPDATE theatres SET status = 'suspended'");
+    assert.equal(bookableOnline((await loadShow(db, showId))!), false);
+  } finally {
+    await pg.exec("UPDATE theatres SET status = 'active'");
+    await db.$client.end();
+  }
+});
+
+test("Coming soon lists only unreleased movies; released ones need shows in the city", async () => {
+  const day = (offset: number) => indiaToday(Date.now() + offset * 86_400_000);
+  const add = (slug: string, status: string, date: string | null) =>
+    pg.query("INSERT INTO movies (title, slug, duration_min, languages, status, release_date) VALUES ($1, $1, 100, '{Hindi}', $2, $3)", [slug, status, date]);
+  await add("out-yesterday", "coming_soon", day(-1));
+  await add("out-today", "coming_soon", day(0));
+  await add("out-tomorrow", "coming_soon", day(1));
+  await add("no-date", "coming_soon", null);
+  await add("released-no-shows", "now_showing", day(-5));
+
+  const site = new Hono<AppEnv>();
+  site.use("*", withDb);
+  site.route("/", catalog);
+  const lists = async () => {
+    const pending: Promise<unknown>[] = [];
+    const res = await site.request("/movies?city=c", {}, env, { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} } as never);
+    const body = (await res.json()) as { nowShowing: { slug: string }[]; comingSoon: { slug: string }[] };
+    await Promise.all(pending);
+    return { now: body.nowShowing.map((m) => m.slug).sort(), soon: body.comingSoon.map((m) => m.slug).sort() };
+  };
+  assert.deepEqual(await lists(), { now: ["m"], soon: ["no-date", "out-tomorrow"] });
+
+  // A theatre adds a show: the movie moves to Movies, released or not.
+  await pg.exec(`INSERT INTO shows (movie_id, screen_id, theatre_id, starts_at, ends_at, language, prices)
+    SELECT m.id, h.screen_id, h.theatre_id, now() + interval '3 days' + (row_number() over ()) * interval '4 hours',
+           now() + interval '3 days 2 hours' + (row_number() over ()) * interval '4 hours', 'Hindi', '{"classic": 15000}'
+    FROM movies m, (SELECT screen_id, theatre_id FROM shows LIMIT 1) h WHERE m.slug IN ('out-yesterday', 'out-tomorrow')`);
+  assert.deepEqual(await lists(), { now: ["m", "out-tomorrow", "out-yesterday"], soon: ["no-date"] });
+});
+
+test("India's date changes at midnight in India, not in UTC", () => {
+  assert.equal(indiaToday(Date.parse("2026-12-24T18:29:00Z")), "2026-12-24");
+  assert.equal(indiaToday(Date.parse("2026-12-24T18:30:00Z")), "2026-12-25");
 });

@@ -8,7 +8,7 @@ const STATUS: Record<MovieStatus, { label: string; help: string; cls: string }> 
   now_showing: { label: "Now showing", help: "Released. Theatres can schedule shows.", cls: "border-emerald-400/40 text-emerald-300" },
   coming_soon: {
     label: "Coming soon",
-    help: "Listed under Coming soon. Theatres can already schedule shows (advance booking).",
+    help: "Listed under Coming soon until the release date, then only where theatres have shows. Theatres can already schedule shows (advance booking).",
     cls: "border-accent/50 text-accent-soft",
   },
   draft: { label: "Hidden", help: "Not shown to customers or theatres. Use it while you fill in the details.", cls: "border-edge text-fg2" },

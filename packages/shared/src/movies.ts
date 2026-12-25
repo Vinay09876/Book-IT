@@ -3,10 +3,20 @@ import { CERTIFICATES } from "./constants";
 
 /**
  * Movies as the admin manages them (GET/POST/PATCH /admin/movies).
- * Status: draft = hidden; coming_soon = listed under "Coming soon"; now_showing; archived = no new shows.
+ * Status: draft = hidden; coming_soon = listed under "Coming soon" until its release date; now_showing; archived = no new shows.
  */
 export const MOVIE_STATUSES = ["draft", "coming_soon", "now_showing", "archived"] as const;
 export type MovieStatus = (typeof MOVIE_STATUSES)[number];
+
+/** Today's date in India, YYYY-MM-DD (India has no daylight saving: always UTC+5:30). */
+export const indiaToday = (now = Date.now()) => new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+
+/**
+ * Is the movie really still to come? The status alone isn't enough: nobody edits it on release day.
+ * From its release date (India) on, a movie is only listed where a theatre has shows for it.
+ */
+export const isUpcoming = (m: { status: string; releaseDate: string | null }, today = indiaToday()) =>
+  m.status === "coming_soon" && (!m.releaseDate || m.releaseDate > today);
 
 /** Languages offered as quick choices in the admin form (others can be typed). */
 export const COMMON_LANGUAGES = [

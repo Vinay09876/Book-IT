@@ -3,8 +3,9 @@
  * browsing is ~90% of traffic and must not hit the database on every request.
  */
 import { Hono } from "hono";
-import { and, asc, eq, gt, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { schema as s } from "@bookit/db";
+import { indiaToday } from "@bookit/shared";
 import type { AppEnv } from "../types";
 
 export const catalog = new Hono<AppEnv>();
@@ -62,7 +63,8 @@ catalog.get("/cities", async (c) => {
 /**
  * GET /movies?city=mumbai
  * nowShowing = movies with upcoming shows at active theatres in that city (including coming-soon
- * films open for advance booking); comingSoon = the other coming-soon films.
+ * films open for advance booking); comingSoon = the other films not released yet (same rule as
+ * isUpcoming in packages/shared). A released film without shows here is in neither list.
  */
 catalog.get("/movies", async (c) => {
   const city = c.req.query("city");
@@ -88,7 +90,7 @@ catalog.get("/movies", async (c) => {
   const comingSoonQuery = db
     .select(movieCard)
     .from(s.movies)
-    .where(eq(s.movies.status, "coming_soon"))
+    .where(and(eq(s.movies.status, "coming_soon"), or(isNull(s.movies.releaseDate), gt(s.movies.releaseDate, indiaToday()))))
     .orderBy(asc(s.movies.releaseDate))
     .limit(20);
 
@@ -221,7 +223,7 @@ export async function loadShow(db: AppEnv["Variables"]["db"], showId: string) {
       demandPricing: s.shows.demandPricing,
       status: s.shows.status,
       movie: { slug: s.movies.slug, title: s.movies.title, certificate: s.movies.certificate, durationMin: s.movies.durationMin },
-      theatre: { id: s.theatres.id, name: s.theatres.name, address: s.theatres.address, convenienceFeePaise: s.theatres.convenienceFeePaise },
+      theatre: { id: s.theatres.id, name: s.theatres.name, address: s.theatres.address, status: s.theatres.status, convenienceFeePaise: s.theatres.convenienceFeePaise },
       city: { name: s.cities.name, slug: s.cities.slug },
       screen: { name: s.screens.name, layout: s.screens.layout },
     })
@@ -234,6 +236,10 @@ export async function loadShow(db: AppEnv["Variables"]["db"], showId: string) {
     .limit(1);
   return row ?? null;
 }
+
+/** Can customers book this show online? Not if it was cancelled, has started, or its theatre is paused. */
+export const bookableOnline = (show: NonNullable<Awaited<ReturnType<typeof loadShow>>>) =>
+  show.status === "scheduled" && show.theatre.status === "active" && show.startsAt.getTime() > Date.now();
 
 /** GET /shows/:showId */
 catalog.get("/shows/:showId", async (c) => {

@@ -12,7 +12,7 @@ import { auth } from "./routes/auth";
 import { partner } from "./routes/partner";
 import { bookings } from "./routes/bookings";
 import { seatsFor } from "./seats";
-import { catalog, loadShow } from "./routes/catalog";
+import { bookableOnline, catalog, loadShow } from "./routes/catalog";
 import { posters } from "./routes/posters";
 import { readSession } from "./session";
 import type { AppEnv, Bindings } from "./types";
@@ -88,7 +88,7 @@ app.post("/shows/:showId/hold", withDb, async (c) => {
   const showId = c.req.param("showId");
   const show = await loadShow(c.get("db"), showId);
   if (!show) return c.json({ error: "not_found" }, 404);
-  if (show.status !== "scheduled" || show.startsAt.getTime() <= Date.now())
+  if (!bookableOnline(show))
     return c.json({ error: "show_unavailable" }, 409);
 
   const valid = new Set(layoutSeatIds(show.screen.layout));

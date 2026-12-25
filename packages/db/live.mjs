@@ -3,9 +3,10 @@
  *
  *   npm run db:live -- migrate                 apply new migrations to the live database
  *   npm run db:live -- make-admin you@x.com    give an account the admin role
- *   npm run db:live -- cities | synopses | extend-shows | demo-theatres
+ *   npm run db:live -- cities | synopses
+ *   npm run db:live -- pause-demo              take the sample theatres off the site
  *
- * Seeding is refused: it is only ever for the test database.
+ * Seeding and sample theatres/shows are refused: they are only ever for the test database.
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -14,9 +15,9 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 
 process.loadEnvFile(`${here}.env`);
 const [script, ...args] = process.argv.slice(2);
-const allowed = ["migrate", "make-admin", "cities", "synopses", "extend-shows", "demo-theatres"];
+const allowed = ["migrate", "make-admin", "cities", "synopses", "pause-demo"];
 if (!script || !allowed.includes(script)) {
-  console.error(`Usage: npm run db:live -- <${allowed.join(" | ")}> [args]\n(seed is test-only and never runs on the live database)`);
+  console.error(`Usage: npm run db:live -- <${allowed.join(" | ")}> [args]\n(seed, demo-theatres and extend-shows are test-only and never run on the live database)`);
   process.exit(1);
 }
 if (!process.env.LIVE_DATABASE_URL) {

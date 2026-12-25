@@ -104,6 +104,7 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Error 1101 (2026-12-21/22): re-building pre-built pages hangs on Workers (Next Cache Components + OpenNext). Pages now render per visit (`await connection()`); only data is cached (15 min). Remove `no_handle_cross_request_promise_resolution` from apps/web/wrangler.jsonc once opennextjs-cloudflare#1550 is fixed.
 - [ ] BEFORE LAUNCH: each page render uses ~15-55 ms CPU, but the Workers free plan limit is 10 ms. It works today, but under real traffic we either move to Workers Paid ($5/month: 30 s CPU, plus 1M KV writes) or make the website static (pages served as files, data loaded from the API). Decide before launch.
 - [x] Web page cache moved from Workers KV (1,000 writes/day) to R2 bucket `bookit-web-cache` (APAC; 1M writes + 10M reads/month free; objects expire after 30 days) with the regional Cache API in front. R2 enabled 2026-12-23 (personal account, card on file, $0 plan). Old KV namespace 34733f2d84c445fc8166899dd29bd2a9 unused; delete once R2 is proven live.
+- [x] Coming soon lists only movies not released yet (India date, automatic); a released movie appears only in cities where a theatre has shows for it (25 Dec 2026)
 - [x] Home: spotlight + Now Showing with language filter; separate Coming Soon page
 - [x] Speed: API response cache (Cache API), parallel queries, static city pages, skeleton screens
 - [x] Movie detail page + showtimes grouped by theatre & date
@@ -117,10 +118,10 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Google sign-in (published: In production, no logo so no Google review needed)
 - [x] Per-IP rate limit on login codes: 5 per email + 20 per IP per hour
 - [x] Checkout with Razorpay (order → Checkout popup → signature verify; webhook backup; auto-refund if seats lost)
-- [ ] Razorpay test keys in `.dev.vars`, then a real test payment in the browser
+- [x] Test-mode payment in the browser on the live site (25 Dec 2026)
 - [x] Expire stale pending bookings: hourly cron (apps/api/src/cleanup.ts), plus deleting old login codes and sessions
 - [x] Separate production database: done 2026-12-23 (see Phase 3)
-- [ ] Sample showtimes: run `npm run db:extend-shows` every few days until theatres schedule their own (Phase 2)
+- [x] Sample showtimes: test database only now (`npm run db:extend-shows`)
 - [x] Ticket page with QR code (BOOKIT:<code>) + booking code
 - [x] Ticket email via Resend (needs Resend account + DNS records) (QR inline, sent exactly once; refund notice too)
 - [x] My bookings (upcoming / past & refunded)
@@ -141,8 +142,8 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 - [x] Theatre sign-up kit: /for-theatres landing page (footer "For theatres", About, Partner Panel link, sitemap) + docs/pitch/ (A4 flyer PDF/PNG with QR, flyer.html source, HOW_TO_PITCH.md visit guide)
 - [ ] Razorpay KYC → live keys. KYC submitted 24 Dec 2026 as Individual (CKYC + bank verified); billing/statement name must be the PAN name (STATEMENT_NAME in packages/shared/src/constants.ts, shown at checkout and in ticket emails). Support ticket #22528761 asks whether ticketing as an individual is allowed. On activation: live keys as Cloudflare secrets + Live Mode webhook
 - [x] Legal pages: Terms, Privacy, Refund & Cancellation, Contact, Shipping (CA/lawyer review still to do, see Phase 1)
-- [x] Webhook retry fix (25 Dec 2026): an event whose processing crashed is finished on Razorpay's retry instead of being skipped as a duplicate; an already-made refund is recorded as refunded. Tests: `npm test` (in-memory Postgres + fake Razorpay). Needs `npm run deploy:api`
-- [ ] BEFORE LIVE PAYMENTS: remove or pause the sample theatres on the live site (demo-theatres.ts), so nobody pays for a show that doesn't exist
+- [x] Webhook retry fix (25 Dec 2026): an event whose processing crashed is finished on Razorpay's retry instead of being skipped as a duplicate; an already-made refund is recorded as refunded. Tests: `npm test` (in-memory Postgres + fake Razorpay).
+- [x] Sample theatres paused on the live site (25 Dec 2026, `npm run db:live -- pause-demo`; nothing deleted, test tickets kept). Shows of a paused theatre can't be booked from a direct link either. The site has no shows until the first real theatre joins
 - [x] SEO: metadata, canonical URLs, Open Graph, sitemap.xml, robots.txt, Movie JSON-LD. Hidden from Google until launch: flip ALLOW_INDEXING in apps/web/scripts/deploy.mjs
 - [ ] Google Search Console verification + sitemap submission
 - [ ] Final KT for the owner: folder structure, every page, roles, admin powers, day-to-day running (when the project is finished)
