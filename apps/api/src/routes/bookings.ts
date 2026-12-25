@@ -25,6 +25,7 @@ import {
 import { withDb, type Db } from "../db";
 import {
   createOrder,
+  paymentFullyRefunded,
   razorpayConfigured,
   refundPayment,
   verifyPaymentSignature,
@@ -141,7 +142,9 @@ async function confirmBooking(c: Context<AppEnv>, db: Db, orderId: string, payme
   if (b.status !== "pending" && b.status !== "expired") return { status: "invalid", reason: b.status };
 
   const lose = async (reason: string): Promise<ConfirmResult> => {
-    const refunded = await refundPayment(c.env, paymentId, { bookingId: b.id, reason });
+    // Razorpay refuses a second refund: an earlier try may have refunded but crashed before saving it.
+    const refunded =
+      (await refundPayment(c.env, paymentId, { bookingId: b.id, reason })) || (await paymentFullyRefunded(c.env, paymentId));
     await db
       .update(s.bookings)
       .set({ status: refunded ? "refunded" : "failed", paymentId, cancelledAt: new Date() })
@@ -312,19 +315,25 @@ bookings.post("/payments/razorpay/webhook", withDb, async (c) => {
   const eventId = c.req.header("x-razorpay-event-id") ?? `${event.event}:${event.payload.payment?.entity.id ?? crypto.randomUUID()}`;
   const db = c.get("db");
 
-  // Idempotent: Razorpay may deliver the same event more than once.
-  const inserted = await db
+  // Idempotent: Razorpay may deliver the same event more than once. Only a fully processed event is
+  // skipped: if an earlier try crashed (processedAt still empty), Razorpay's retry must finish the job.
+  // Running confirmBooking twice is safe.
+  await db
     .insert(s.paymentEvents)
     .values({ provider: "razorpay", eventId, type: event.event, payload: event })
-    .onConflictDoNothing()
-    .returning({ id: s.paymentEvents.id });
-  if (!inserted.length) return c.json({ ok: true, duplicate: true });
+    .onConflictDoNothing();
+  const [saved] = await db
+    .select({ processedAt: s.paymentEvents.processedAt })
+    .from(s.paymentEvents)
+    .where(eq(s.paymentEvents.eventId, eventId))
+    .limit(1);
+  if (saved?.processedAt) return c.json({ ok: true, duplicate: true });
 
   const payment = event.payload.payment?.entity;
   if ((event.event === "payment.captured" || event.event === "order.paid") && payment?.order_id)
     await confirmBooking(c, db, payment.order_id, payment.id);
 
-  await db.update(s.paymentEvents).set({ processedAt: new Date() }).where(eq(s.paymentEvents.id, inserted[0]!.id));
+  await db.update(s.paymentEvents).set({ processedAt: new Date() }).where(eq(s.paymentEvents.eventId, eventId));
   return c.json({ ok: true });
 });
 

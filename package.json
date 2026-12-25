@@ -13,6 +13,7 @@
     "dev:api": "node scripts/log-to-file.mjs api -- npm run dev -w api",
     "build:web": "npm run build -w web",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "db:generate": "npm run generate -w @bookit/db",
     "db:migrate": "npm run migrate -w @bookit/db",
     "db:studio": "npm run studio -w @bookit/db",
