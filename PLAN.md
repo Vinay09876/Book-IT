@@ -158,9 +158,11 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 ### Phase 4 — Growth
 - [ ] Customer mobile app (`apps/mobile`, Expo / React Native, Android first; not published until there is budget: Play Store is $25 once)
   - [x] Step 1 (25 Dec 2026): choose city (or detect it), movies, coming soon, search, movie details, showtimes. Checked in a browser at phone size; not yet on a real phone
-  - [ ] Step 2: email login, live seat map, seat hold
-  - [ ] Step 3: Razorpay test payment (needs a real build, not Expo Go)
-  - [ ] Step 4: my bookings, QR ticket that opens offline
+  - [x] Step 2 (26 Dec 2026): email login (token in the phone's secure storage), live seat map, seat hold
+  - [x] Step 3 (26 Dec 2026): payment. The app opens the website's `/pay/:orderId` in the phone's browser (same Razorpay Checkout); the server confirms, the app shows the ticket by itself
+  - [x] Step 4 (26 Dec 2026): my bookings, QR ticket that opens offline, account screen
+  - [ ] Try it on a real phone (needs the API and website with these changes deployed)
+  - [x] Google sign-in in the app (26 Dec 2026): Google's page in the phone's browser, back to the app with a 2-minute code only this app can use (PKCE)
 - [ ] PWA (installable) → Play Store via TWA ($25 one-time)
 - [ ] Offers / coupons, reviews & ratings
 - [ ] Settlements to theatres (Razorpay Route)

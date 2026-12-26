@@ -26,6 +26,17 @@ export interface CheckoutOrder {
   prefill: { name: string | null; email: string };
 }
 
+/** GET /pay/:orderId → what the app's payment page (website /pay/:orderId) needs. Nothing personal. */
+export interface PayInfo {
+  /** open = can be paid now; paid = has a ticket; closed = expired, refunded or failed. */
+  state: "open" | "paid" | "closed";
+  bookingId: string;
+  keyId: string;
+  amountPaise: number;
+  expiresAt: number;
+  description: string;
+}
+
 /** GET /bookings/:id */
 export interface BookingDetails {
   id: string;

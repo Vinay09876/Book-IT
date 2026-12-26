@@ -11,28 +11,12 @@
  */
 const CATALOG = { stale: 300, revalidate: 900, expire: 86_400 }; // refresh every 15 min
 import { cacheLife } from "next/cache";
-import type { City, DemandPricing, Movie, MovieCard, SeatLayout, ShowPrices, Showtimes } from "@bookit/shared";
+import type { City, Movie, MovieCard, ShowDetails, Showtimes } from "@bookit/shared";
 
 /** Server-side base URL (can differ from the browser's in production). */
 const API_URL = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
 
-export type { City, Movie, MovieCard, Showtimes } from "@bookit/shared";
-
-export interface ShowDetails {
-  id: string;
-  startsAt: string;
-  endsAt: string;
-  language: string;
-  format: string;
-  prices: ShowPrices;
-  /** Optional: prices rise as seats sell (see effectivePrices). */
-  demandPricing?: DemandPricing | null;
-  status: "scheduled" | "cancelled";
-  movie: { slug: string; title: string; certificate: string | null; durationMin: number };
-  theatre: { name: string; address: string; convenienceFeePaise: number };
-  city: { name: string; slug: string };
-  screen: { name: string; layout: SeatLayout };
-}
+export type { City, Movie, MovieCard, ShowDetails, Showtimes } from "@bookit/shared";
 
 async function get<T>(path: string): Promise<T | null> {
   const res = await fetch(`${API_URL}${path}`);

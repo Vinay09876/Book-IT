@@ -26,7 +26,7 @@ npm run preview          # production build on :3100, to judge real speed
 npm run dev:api          # API on http://localhost:8787
 npm run typecheck        # all workspaces (not the app: npm run typecheck:app)
 npm run app:install      # install the mobile app's packages (separate from npm install)
-npm run dev:app          # API + mobile app in the browser at http://localhost:8081, private to this computer
+npm run dev:app          # API + website (payment page) + mobile app in the browser at http://localhost:8081
 npm run dev:app:phone    # same, but reachable by a phone on the same Wi-Fi (Expo Go); opens the API to that network
 npm test                 # API tests (in-memory database, fake Razorpay; never touches real data)
 npm run db:generate      # create SQL migration from schema changes
@@ -66,6 +66,8 @@ npm run deploy:web       # build with the live API URL, deploy to bookit.vinayco
 - Never commit secrets. Use `.dev.vars` (api), `.env.local` (web) and `.env` (db). All are gitignored.
 - Auth: `c.get("userId")` is set by `readSession` (signature check only). Re-check the session in the DB
   (`loadSessionUser`) before payments or account changes. Login codes show on screen only in development.
+- Mobile app: signs in with `Authorization: Bearer` (token only returned when `app: true`; browsers never see it). It pays on the
+  website's `/pay/:orderId`, opened in the phone's browser; `/pay` API routes need no login and must never return personal data.
 - Payments: `confirmBooking` (apps/api/src/routes/bookings.ts) is the only path to a confirmed booking.
   It must stay idempotent (browser verify + webhook can race) and refund if seats can't be given.
 - Use original branding. Do not copy BookMyShow/District names, logos, or designs.

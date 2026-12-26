@@ -63,3 +63,35 @@ const s = StyleSheet.create({
   chipText: { color: c.fg2, fontSize: 14, fontWeight: "500" },
   chipTextOn: { color: c.onAccent, fontWeight: "700" },
 });
+
+/** The main button of a screen. `quiet` = the outlined second choice. */
+export function Button({ label, onPress, disabled, quiet }: { label: string; onPress: () => void; disabled?: boolean; quiet?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [b.btn, quiet ? b.quiet : b.main, disabled && b.off, pressed && { opacity: 0.8 }]}
+    >
+      <Text style={[b.text, { color: disabled ? c.muted : quiet ? c.fg : c.onAccent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function TextButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={b.textBtn}>
+      <Text style={{ color: disabled ? c.muted : c.accentSoft, fontSize: 14, fontWeight: "600" }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const b = StyleSheet.create({
+  btn: { minHeight: 50, alignItems: "center", justifyContent: "center", borderRadius: 12, paddingHorizontal: 24 },
+  main: { backgroundColor: c.accent },
+  quiet: { borderWidth: 1, borderColor: c.edge },
+  off: { backgroundColor: c.edge },
+  text: { fontSize: 16, fontWeight: "700" },
+  textBtn: { minHeight: 44, justifyContent: "center" },
+});

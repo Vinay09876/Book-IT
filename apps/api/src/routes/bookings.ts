@@ -4,6 +4,8 @@
  *   POST /bookings                  { showId, holdId } → pending booking + Razorpay order
  *   POST /bookings/:id/verify       Checkout's success response → confirms the booking
  *   GET  /bookings/:id              the signed-in user's booking
+ *   GET  /pay/:orderId              what the mobile app's payment page needs (no login: see below)
+ *   POST /pay/:orderId/verify       same as /bookings/:id/verify, for that page
  *   POST /payments/razorpay/webhook Razorpay's server-to-server notice (production backup for /verify)
  *
  * A booking is confirmed only after a verified payment, and only if the Durable Object
@@ -21,6 +23,7 @@ import {
   type BookingDetails,
   type BookingSummary,
   type CheckoutOrder,
+  type PayInfo,
 } from "@bookit/shared";
 import { withDb, type Db } from "../db";
 import {
@@ -299,6 +302,56 @@ bookings.post("/bookings/:id/verify", withDb, async (c) => {
 
   const result = await confirmBooking(c, db, orderId, paymentId);
   return c.json({ bookingId: b.id, ...result }, result.status === "confirmed" ? 200 : 409);
+});
+
+// ---------- payment page for the mobile app ----------
+// The app opens the website's /pay/:orderId in the phone's browser, which has no login of its own.
+// So these two need none: the order id is random and known only to the buyer, the answer has nothing
+// personal, and only a payment signed by Razorpay can confirm anything (as with the webhook).
+const ORDER_ID = /^order_[A-Za-z0-9_-]{1,60}$/;
+
+bookings.get("/pay/:orderId", withDb, async (c) => {
+  if (!razorpayConfigured(c.env)) return c.json({ error: "payments_unavailable" }, 503);
+  const orderId = c.req.param("orderId");
+  if (!ORDER_ID.test(orderId)) return c.json({ error: "not_found" }, 404);
+  const [r] = await c
+    .get("db")
+    .select({
+      id: s.bookings.id,
+      status: s.bookings.status,
+      totalPaise: s.bookings.totalPaise,
+      holdExpiresAt: s.bookings.holdExpiresAt,
+      title: s.movies.title,
+      theatre: s.theatres.name,
+    })
+    .from(s.bookings)
+    .innerJoin(s.shows, eq(s.shows.id, s.bookings.showId))
+    .innerJoin(s.movies, eq(s.movies.id, s.shows.movieId))
+    .innerJoin(s.theatres, eq(s.theatres.id, s.shows.theatreId))
+    .where(eq(s.bookings.paymentOrderId, orderId))
+    .limit(1);
+  if (!r) return c.json({ error: "not_found" }, 404);
+  const expiresAt = r.holdExpiresAt?.getTime() ?? 0;
+  return c.json({
+    state: r.status === "confirmed" ? "paid" : r.status === "pending" && expiresAt > Date.now() ? "open" : "closed",
+    bookingId: r.id,
+    keyId: c.env.RAZORPAY_KEY_ID!,
+    amountPaise: r.totalPaise,
+    expiresAt,
+    description: `${r.title} · ${r.theatre}`,
+  } satisfies PayInfo);
+});
+
+bookings.post("/pay/:orderId/verify", withDb, async (c) => {
+  if (!razorpayConfigured(c.env)) return c.json({ error: "payments_unavailable" }, 503);
+  const body = verifyPaymentSchema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid_body" }, 400);
+  const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = body.data;
+  if (orderId !== c.req.param("orderId") || !(await verifyPaymentSignature(c.env, orderId, paymentId, signature)))
+    return c.json({ error: "bad_signature" }, 400);
+  const result = await confirmBooking(c, c.get("db"), orderId, paymentId);
+  if (result.status === "not_found") return c.json({ error: "not_found" }, 404);
+  return c.json(result, result.status === "confirmed" ? 200 : 409);
 });
 
 // ---------- webhook ----------

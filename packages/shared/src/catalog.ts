@@ -1,4 +1,6 @@
 /** What the public catalogue endpoints return (apps/api/src/routes/catalog.ts), for the website and the app. */
+import type { DemandPricing } from "./pricing";
+import type { SeatLayout, ShowPrices } from "./seat-layout";
 
 export interface City {
   id: string;
@@ -49,4 +51,21 @@ export interface Showtimes {
 export interface CityMovies {
   nowShowing: MovieCard[];
   comingSoon: MovieCard[];
+}
+
+/** GET /shows/:id: everything the seat page needs except live seat status. */
+export interface ShowDetails {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  language: string;
+  format: string;
+  prices: ShowPrices;
+  /** Optional: prices rise as seats sell (see effectivePrices). */
+  demandPricing?: DemandPricing | null;
+  status: "scheduled" | "cancelled";
+  movie: { slug: string; title: string; certificate: string | null; durationMin: number };
+  theatre: { name: string; address: string; convenienceFeePaise: number };
+  city: { name: string; slug: string };
+  screen: { name: string; layout: SeatLayout };
 }

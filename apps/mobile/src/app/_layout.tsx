@@ -4,6 +4,7 @@ import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { CityProvider } from "@/lib/city";
+import { SessionProvider } from "@/lib/session";
 import { c, display } from "@/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
@@ -20,14 +21,21 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={theme}>
-      <CityProvider>
-        <StatusBar style="light" />
-        <Stack screenOptions={{ headerTitleStyle: { fontFamily: display }, headerTintColor: c.white, headerShadowVisible: false }}>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="city" options={{ title: "Choose your city" }} />
-          <Stack.Screen name="movie/[slug]" options={{ title: "" }} />
-        </Stack>
-      </CityProvider>
+      <SessionProvider>
+        <CityProvider>
+          <StatusBar style="light" />
+          <Stack screenOptions={{ headerTitleStyle: { fontFamily: display }, headerTintColor: c.white, headerShadowVisible: false }}>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="city" options={{ title: "Choose your city" }} />
+            <Stack.Screen name="movie/[slug]" options={{ title: "" }} />
+            <Stack.Screen name="show/[id]" options={{ title: "Choose seats" }} />
+            <Stack.Screen name="login" options={{ title: "Sign in", presentation: "modal" }} />
+            <Stack.Screen name="account" options={{ title: "Account" }} />
+            <Stack.Screen name="bookings/index" options={{ title: "My bookings" }} />
+            <Stack.Screen name="bookings/[id]" options={{ title: "Your ticket" }} />
+          </Stack>
+        </CityProvider>
+      </SessionProvider>
     </ThemeProvider>
   );
 }

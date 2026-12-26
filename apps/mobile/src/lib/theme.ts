@@ -13,6 +13,8 @@ export const c = {
   fg2: "#c9d3e6",
   muted: "#9aa8c4",
   warn: "#f2b860",
+  ok: "#6ee7b7",
+  sold: "#2a3550",
   white: "#ffffff",
 } as const;
 

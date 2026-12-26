@@ -1,10 +1,10 @@
 /**
- * API tests. Movie lists, paused theatres, and the Razorpay webhook: a paid booking must end as a ticket or a refund, even if we crash part-way.
+ * API tests. App login, app payment page, movie lists, paused theatres, and the Razorpay webhook: a paid booking must end as a ticket or a refund, even if we crash part-way.
  * Runs the real route against an in-memory Postgres (PGlite) and a fake Razorpay server.
  * Never touches the test or live database. Run: npm test
  */
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -13,7 +13,9 @@ import { createDb } from "@bookit/db";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { Hono } from "hono";
+import { auth } from "../src/routes/auth";
 import { bookings } from "../src/routes/bookings";
+import { readSession } from "../src/session";
 import { indiaToday } from "@bookit/shared";
 import { withDb } from "../src/db";
 import { bookableOnline, catalog, loadShow } from "../src/routes/catalog";
@@ -49,6 +51,8 @@ const razorpay = createServer((req, res) => {
 let confirmSeats: () => Promise<{ ok: true } | { ok: false; conflict: string[] }>;
 
 const app = new Hono<AppEnv>();
+app.use("*", readSession);
+app.route("/auth", auth);
 app.route("/", bookings);
 app.onError((_e, c) => c.json({ error: "internal_error" }, 500));
 
@@ -71,6 +75,15 @@ async function webhook(orderId: string, paymentId: string, eventId: string, secr
   await Promise.all(pending);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
+
+/** A request to the API; waits for its background work too. */
+async function call(path: string, init: RequestInit = {}) {
+  const pending: Promise<unknown>[] = [];
+  const res = await app.request(path, init, env, { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} } as never);
+  await Promise.all(pending);
+  return { status: res.status, cookie: res.headers.get("set-cookie"), body: (await res.json()) as Record<string, any> };
+}
+const post = (path: string, body: object) => call(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 
 async function newBooking() {
   const id = randomUUID();
@@ -109,6 +122,7 @@ before(async () => {
   await new Promise<void>((r) => razorpay.listen(0, "127.0.0.1", r));
   env = {
     ENVIRONMENT: "development",
+    AUTH_SECRET: "test-auth-secret-of-at-least-32-characters",
     DATABASE_URL: `postgres://postgres:postgres@${socket.getServerConn()}/postgres`,
     WEB_ORIGINS: "http://localhost:3100",
     RAZORPAY_KEY_ID: "rzp_test_x",
@@ -223,4 +237,94 @@ test("Coming soon lists only unreleased movies; released ones need shows in the 
 test("India's date changes at midnight in India, not in UTC", () => {
   assert.equal(indiaToday(Date.parse("2026-12-24T18:29:00Z")), "2026-12-24");
   assert.equal(indiaToday(Date.parse("2026-12-24T18:30:00Z")), "2026-12-25");
+});
+
+test("the app gets a login token; browsers get only a cookie", async () => {
+  const email = "app@example.com";
+  const code = async () => (await post("/auth/email/start", { email })).body.devCode as string;
+
+  const web = await post("/auth/email/verify", { email, code: await code() });
+  assert.deepEqual(web.body, { ok: true }); // the token never reaches a page's scripts
+  assert.match(web.cookie ?? "", /HttpOnly/i);
+
+  const phone = await post("/auth/email/verify", { email, code: await code(), app: true });
+  assert.equal(phone.cookie, null);
+  const as = { headers: { authorization: `Bearer ${phone.body.token}` } };
+  assert.equal((await call("/auth/me", as)).body.user.email, email);
+  assert.equal((await call("/auth/me", { headers: { authorization: `Bearer ${phone.body.token}x` } })).body.user, null);
+
+  assert.equal((await call("/auth/logout", { method: "POST", ...as })).status, 200);
+  assert.equal((await call("/auth/me", as)).body.user, null);
+});
+
+test("Google sign-in in the app: only the app that started it gets a login", async () => {
+  Object.assign(env, { GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret" });
+  const realFetch = globalThis.fetch;
+  const claims = { aud: "client", iss: "https://accounts.google.com", email: "g@example.com", email_verified: true, name: "G" };
+  globalThis.fetch = (async (url: any, init: any) =>
+    String(url).startsWith("https://oauth2.googleapis.com/")
+      ? Response.json({ id_token: `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s` })
+      : realFetch(url, init)) as typeof fetch;
+  const go = async (path: string, cookie = "") => {
+    const pending: Promise<unknown>[] = [];
+    const res = await app.request(path, { headers: { cookie } }, env, { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} } as never);
+    await Promise.all(pending); // the test database takes one connection at a time
+    return res;
+  };
+  /** Start at /auth/google, "sign in" at Google, and return where the browser is sent next. */
+  const google = async (query: string, answer = "code=abc") => {
+    const start = await go(`/auth/google?${query}`);
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    const back = await go(`/auth/google/callback?${answer}&state=${state}`, start.headers.get("set-cookie")!.split(";")[0]);
+    return { to: back.headers.get("location")!, cookies: back.headers.get("set-cookie") ?? "" };
+  };
+  try {
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const { to, cookies } = await google(`app=${challenge}`);
+    assert.match(to, /^bookit:\/\/google\?code=/);
+    assert.doesNotMatch(cookies, /bookit_session/);
+    const code = new URL(to).searchParams.get("code")!;
+
+    assert.equal((await post("/auth/google/app", { code, verifier: randomBytes(32).toString("base64url") })).status, 400); // another app caught the link
+    assert.equal((await call("/auth/me", { headers: { authorization: `Bearer ${code}` } })).body.user, null); // a code is not a login
+    const { token } = (await post("/auth/google/app", { code, verifier })).body;
+    assert.equal((await call("/auth/me", { headers: { authorization: `Bearer ${token}` } })).body.user.email, "g@example.com");
+
+    assert.equal((await google(`app=${challenge}`, "error=access_denied")).to, "bookit://google?error=google_cancelled");
+    assert.equal((await call("/auth/google?app=short")).status, 400);
+
+    // The website's own sign-in is unchanged: a cookie, and back to the page it came from.
+    const web = await google("next=/bookings");
+    assert.equal(web.to, "http://localhost:3100/bookings");
+    assert.match(web.cookies, /bookit_session=/);
+    assert.equal((await google("next=app:x", "error=x")).to, "http://localhost:3100/login?error=google_cancelled&next=%2F");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the app's payment page confirms only a payment signed by Razorpay", async () => {
+  const b = await newBooking();
+  await pg.query("UPDATE bookings SET hold_expires_at = now() + interval '5 minutes' WHERE id = $1", [b.id]);
+  const page = `/pay/${encodeURIComponent(b.orderId)}`;
+  const info = (await call(page)).body;
+  assert.deepEqual([info.state, info.bookingId, info.amountPaise, info.description], ["open", b.id, 15000, "M · T"]);
+  assert.equal((await call("/pay/order_unknown")).status, 404);
+
+  const sign = (order: string) => createHmac("sha256", "x").update(`${order}|${b.paymentId}`).digest("hex");
+  const paid = { razorpay_order_id: b.orderId, razorpay_payment_id: b.paymentId, razorpay_signature: sign(b.orderId) };
+  assert.equal((await post(`${page}/verify`, { ...paid, razorpay_signature: "0".repeat(64) })).status, 400);
+  assert.equal((await post("/pay/order_other/verify", paid)).status, 400); // another order's page
+  assert.equal(await statusOf(b.id), "pending");
+
+  assert.equal((await post(`${page}/verify`, paid)).status, 200);
+  assert.equal(await statusOf(b.id), "confirmed");
+  assert.equal((await call(page)).body.state, "paid");
+});
+
+test("the payment page is closed once the seats are no longer held", async () => {
+  const b = await newBooking();
+  await pg.query("UPDATE bookings SET hold_expires_at = now() - interval '1 second' WHERE id = $1", [b.id]);
+  assert.equal((await call(`/pay/${b.orderId}`)).body.state, "closed");
 });

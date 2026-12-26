@@ -13,7 +13,7 @@
     "dev:web": "node scripts/log-to-file.mjs web -- npm run dev -w web",
     "dev:api": "node scripts/log-to-file.mjs api -- npm run dev -w api",
     "app:install": "npm install --prefix apps/mobile",
-    "dev:app": "concurrently -k -n api,app -c blue,green \"npm run dev:api\" \"npm run web --prefix apps/mobile\"",
+    "dev:app": "concurrently -k -n api,web,app -c blue,cyan,green \"npm run dev:api\" \"npm run dev:web\" \"npm run web --prefix apps/mobile\"",
     "dev:app:phone": "concurrently -k -n api,app -c blue,green \"npm run dev:api -- -- --ip 0.0.0.0\" \"npm run start --prefix apps/mobile\"",
     "typecheck:app": "npm run typecheck --prefix apps/mobile",
     "build:web": "npm run build -w web",

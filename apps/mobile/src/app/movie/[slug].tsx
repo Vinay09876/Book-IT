@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Redirect, Stack, useLocalSearchParams } from "expo-router";
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { dateParts, formatDuration, formatPaise, formatTime, isUpcoming, posterPalette, type Movie, type Showtimes } from "@bookit/shared";
+import { AlreadyBooked } from "@/components/AlreadyBooked";
 import { Poster } from "@/components/Poster";
 import { LoadFailed, Loading, Notice } from "@/components/ui";
 import { useApi } from "@/lib/api";
@@ -74,6 +75,8 @@ function MovieView({ slug, city }: { slug: string; city: SavedCity }) {
           </View>
         </View>
 
+        <AlreadyBooked slug={m.slug} />
+
         <View style={s.section}>
           <Text style={s.h2} accessibilityRole="header">
             Showtimes in {city.name}
@@ -121,7 +124,7 @@ function MovieView({ slug, city }: { slug: string; city: SavedCity }) {
                     </View>
                     <View style={s.shows}>
                       {t.shows.map((x) => (
-                        <Pressable key={x.id} style={({ pressed }) => [s.show, pressed && { backgroundColor: c.raised }]} onPress={seatsNotReady} accessibilityRole="button">
+                        <Pressable key={x.id} style={({ pressed }) => [s.show, pressed && { backgroundColor: c.raised }]} onPress={() => router.push({ pathname: "/show/[id]", params: { id: x.id } })} accessibilityRole="button">
                           <Text style={s.time}>{formatTime(x.startsAt)}</Text>
                           <Text style={s.showSub}>
                             {x.language} {x.format} · from {formatPaise(x.minPricePaise)}
@@ -152,9 +155,6 @@ function MovieView({ slug, city }: { slug: string; city: SavedCity }) {
     </>
   );
 }
-
-/** TODO (step 2): open the seat map. */
-const seatsNotReady = () => Alert.alert("Seat selection is next", "Choosing seats in the app isn’t built yet. It’s the next step.");
 
 function Synopsis({ text, source }: { text: string; source: string | null }) {
   const [open, setOpen] = useState(false);

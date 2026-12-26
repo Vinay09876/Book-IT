@@ -85,8 +85,37 @@ export const readSession = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
+// ---------- Google sign-in in the app ----------
+/**
+ * After Google sign-in in the phone's browser, the app is reopened with a link holding this code.
+ * Another app could catch that link, so the code alone is useless: it works only together with the
+ * secret ("verifier") whose hash the app sent at the start (PKCE), and only for two minutes.
+ * The signed text starts with "app-code~", so a code can never pass as a login token or the reverse.
+ */
+const APP_CODE_MS = 2 * 60_000;
+const appCodeText = (userId: string, exp: string, challenge: string) => enc.encode(`app-code~${userId}~${exp}~${challenge}`);
+
+export async function makeAppCode(env: Bindings, userId: string, challenge: string) {
+  const exp = String(Date.now() + APP_CODE_MS);
+  const sig = await crypto.subtle.sign("HMAC", await hmacKey(authSecret(env)), appCodeText(userId, exp, challenge));
+  return `${userId}~${exp}~${b64url(sig)}`;
+}
+
+/** The user id, or null if the code is fake, too old, or belongs to another app's sign-in. */
+export async function readAppCode(env: Bindings, code: string, verifier: string): Promise<string | null> {
+  const [userId, exp, sig, ...rest] = code.split("~");
+  if (!userId || !exp || !sig || rest.length || !(Number(exp) > Date.now())) return null;
+  try {
+    const text = appCodeText(userId, exp, await sha256(verifier));
+    return (await crypto.subtle.verify("HMAC", await hmacKey(authSecret(env)), fromB64url(sig), text)) ? userId : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- creating and ending sessions ----------
-export async function startSession(c: Context<AppEnv>, db: Db, userId: string) {
+/** Creates a login and returns its token. Browsers get it as a cookie; the app (cookie: false) keeps the token itself. */
+export async function startSession(c: Context<AppEnv>, db: Db, userId: string, { cookie = true } = {}) {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   const sid = crypto.randomUUID();
   const payload = `${sid}.${userId}.${Math.floor(expiresAt.getTime() / 1000)}`;
@@ -102,7 +131,7 @@ export async function startSession(c: Context<AppEnv>, db: Db, userId: string) {
     userAgent: c.req.header("user-agent")?.slice(0, 300) ?? null,
   });
 
-  setCookie(c, SESSION_COOKIE, token, { ...cookieBase(c.env), maxAge: SESSION_DAYS * 86_400 });
+  if (cookie) setCookie(c, SESSION_COOKIE, token, { ...cookieBase(c.env), maxAge: SESSION_DAYS * 86_400 });
   return token;
 }
 

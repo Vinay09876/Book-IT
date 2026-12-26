@@ -25,7 +25,12 @@ const HEALTH_CRON = "47 * * * *";
 
 const app = new Hono<AppEnv>();
 
-const webOrigins = (env: Bindings) => env.WEB_ORIGINS.split(",").map((o) => o.trim());
+/** The mobile app shown in a browser while developing (npm run dev:app). */
+const DEV_APP_ORIGIN = "http://localhost:8081";
+const webOrigins = (env: Bindings) => [
+  ...env.WEB_ORIGINS.split(",").map((o) => o.trim()),
+  ...(env.ENVIRONMENT === "development" ? [DEV_APP_ORIGIN] : []),
+];
 
 /** Logs every request; failures are saved for the admin Logs page. Must stay first. */
 app.use("*", requestLog);
@@ -63,13 +68,14 @@ app.get("/shows/:showId/seats", async (c) => {
 
 /**
  * Live seat updates: a WebSocket to the show's Durable Object, which pushes every change.
- * Browsers send cookies with WebSocket requests from any site, so the Origin is checked
- * (apps without an Origin header, like the future mobile app, are allowed).
+ * Browsers send cookies with WebSocket requests from any site, so the Origin is checked.
+ * The mobile app is let through by its x-bookit-app header: phones add an Origin of their own, and
+ * a web page can't set headers on a WebSocket, so no website can pretend to be the app.
  */
 app.get("/shows/:showId/live", async (c) => {
   if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "expected_websocket" }, 426);
   const origin = c.req.header("origin");
-  if (origin && !webOrigins(c.env).includes(origin)) return c.json({ error: "forbidden_origin" }, 403);
+  if (origin && !c.req.header("x-bookit-app") && !webOrigins(c.env).includes(origin)) return c.json({ error: "forbidden_origin" }, 403);
   const showId = c.req.param("showId");
   if (!/^[0-9a-f-]{36}$/i.test(showId)) return c.json({ error: "not_found" }, 404);
 

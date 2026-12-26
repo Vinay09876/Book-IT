@@ -7,6 +7,7 @@ import { Poster } from "@/components/Poster";
 import { Chips, LoadFailed, Loading, Notice } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { useCity, type SavedCity } from "@/lib/city";
+import { useSession } from "@/lib/session";
 import { c, display } from "@/lib/theme";
 
 export default function Home() {
@@ -59,6 +60,7 @@ function Movies({ city }: { city: SavedCity }) {
           </Text>
           <Text style={s.cityArrow}>▾</Text>
         </Pressable>
+        <AccountButton />
       </View>
 
       <View style={s.tabs} accessibilityRole="tablist">
@@ -133,6 +135,23 @@ function Movies({ city }: { city: SavedCity }) {
   );
 }
 
+/** "Sign in", or the customer's initial, which opens their account and tickets. */
+function AccountButton() {
+  const { ready, signedIn, user } = useSession();
+  if (!ready) return null;
+  if (!signedIn)
+    return (
+      <Pressable style={s.signIn} onPress={() => router.push("/login")} accessibilityRole="button">
+        <Text style={s.signInText}>Sign in</Text>
+      </Pressable>
+    );
+  return (
+    <Pressable style={s.avatar} onPress={() => router.push("/account")} accessibilityRole="button" accessibilityLabel="Account and bookings">
+      <Text style={s.avatarText}>{(user?.name ?? user?.email ?? "?").charAt(0).toUpperCase()}</Text>
+    </Pressable>
+  );
+}
+
 function Card({ movie: m, width, upcoming }: { movie: MovieCard; width: number; upcoming: boolean }) {
   const d = upcoming && m.releaseDate ? dateParts(m.releaseDate) : null;
   return (
@@ -154,16 +173,20 @@ function Card({ movie: m, width, upcoming }: { movie: MovieCard; width: number; 
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.ink },
-  bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingHorizontal: 16, paddingVertical: 10 },
-  logo: { flexDirection: "row", alignItems: "center", gap: 8 },
+  bar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  logo: { marginRight: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
   logoImg: { width: 28, height: 28, borderRadius: 6 },
   logoText: { fontFamily: display, fontSize: 24, color: c.white },
   city: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: c.edge, backgroundColor: c.raised },
   cityText: { color: c.fg, fontWeight: "600", flexShrink: 1 },
   cityArrow: { color: c.muted },
-  tabs: { flexDirection: "row", paddingHorizontal: 16, gap: 24, borderBottomWidth: 1, borderBottomColor: c.line },
-  tab: { minHeight: 46, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" },
-  tabOn: { borderBottomColor: c.accent },
+  signIn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 999, backgroundColor: c.accent },
+  signInText: { color: c.onAccent, fontWeight: "700", fontSize: 14 },
+  avatar: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: 1, borderColor: c.edge, backgroundColor: c.raised },
+  avatarText: { color: c.white, fontWeight: "700", fontSize: 16 },
+  tabs: { flexDirection: "row", paddingHorizontal: 16, gap: 4, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: c.line },
+  tab: { minHeight: 44, justifyContent: "center", borderRadius: 999, paddingHorizontal: 16 },
+  tabOn: { backgroundColor: "rgba(91,140,255,0.15)" },
   tabText: { color: c.muted, fontSize: 15, fontWeight: "600" },
   tabTextOn: { color: c.white },
   list: { padding: 16, gap: 24 },

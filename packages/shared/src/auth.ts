@@ -21,7 +21,12 @@ export const emailStartSchema = z.object({ email });
 export const emailVerifySchema = z.object({
   email,
   code: z.string().trim().regex(/^\d{6}$/, { error: "Enter the 6-digit code" }),
+  /** The mobile app: answer with a login token (kept in the phone's secure storage) instead of a cookie. */
+  app: z.boolean().optional(),
 });
+
+/** Google sign-in in the app: the code from the return link, and the secret only this app has (PKCE). */
+export const appGoogleSchema = z.object({ code: z.string().min(1).max(500), verifier: z.string().min(43).max(128) });
 
 /** The signed-in user as the API returns it (GET /auth/me). */
 export interface SessionUser {

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Constants from "expo-constants";
+import { savedToken } from "@/lib/token";
 
 const LIVE = "https://api.bookit.vinaycode.com";
+const LIVE_WEB = "https://bookit.vinaycode.com";
 
 /**
  * Which backend the app talks to:
@@ -10,16 +12,37 @@ const LIVE = "https://api.bookit.vinaycode.com";
  *   over Wi-Fi at the same address Expo itself uses;
  * - in a built app, the live API.
  */
-function apiUrl() {
-  if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, "");
-  const host = Constants.expoConfig?.hostUri?.split(":")[0];
-  return __DEV__ ? `http://${host ?? "localhost"}:8787` : LIVE;
-}
-export const API_URL = apiUrl();
+const setUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+const local = __DEV__ && !setUrl ? `http://${Constants.expoConfig?.hostUri?.split(":")[0] ?? "localhost"}` : null;
+export const API_URL = setUrl || (local ? `${local}:8787` : LIVE);
+/** The website that goes with that backend: the payment page and the policies open there. */
+export const WEB_URL = local ? `${local}:3100` : LIVE_WEB;
 
 const TIMEOUT_MS = 15_000;
 
-/** GET from the API. null = not found; throws when offline or the server fails. */
+/**
+ * A request as the signed-in customer. Never throws for an error answer (look at `status`);
+ * throws only when the server can't be reached.
+ */
+export async function send<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T }> {
+  const token = savedToken();
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_URL}${path}`, {
+      method,
+      signal: stop.signal,
+      credentials: "omit", // the app signs in with its token, never with cookies
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as T };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Public GET from the API. null = not found; throws when offline or the server fails. */
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T | null> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);

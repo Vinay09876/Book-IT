@@ -2,9 +2,11 @@
  * Sign-in: email one-time code, and Google (OAuth "authorization code" flow).
  *
  *   POST /auth/email/start   { email }        → sends a 6-digit code
- *   POST /auth/email/verify  { email, code }  → signs in (sets the session cookie)
+ *   POST /auth/email/verify  { email, code }  → signs in (sets the session cookie; with app: true, returns { token })
  *   GET  /auth/google?next=/path              → redirects to Google
- *   GET  /auth/google/callback                → signs in, redirects back to the web app
+ *   GET  /auth/google?app=<challenge>         → same, for the mobile app
+ *   GET  /auth/google/callback                → signs in, redirects back to the web app (or into the mobile app)
+ *   POST /auth/google/app    { code, verifier } → the mobile app swaps its return code for a login token
  *   GET  /auth/me                             → { user } or { user: null }
  *   POST /auth/logout
  */
@@ -17,13 +19,14 @@ import {
   OTP_MAX_PER_HOUR,
   OTP_MAX_PER_IP_HOUR,
   OTP_MINUTES,
+  appGoogleSchema,
   emailStartSchema,
   emailVerifySchema,
   safeNextPath,
 } from "@bookit/shared";
 import { withDb } from "../db";
 import { sendLoginCode } from "../email";
-import { cookieBase, endSession, loadSessionUser, randomToken, sha256, startSession, upsertUser } from "../session";
+import { cookieBase, endSession, loadSessionUser, makeAppCode, randomToken, readAppCode, sha256, startSession, upsertUser } from "../session";
 import type { AppEnv } from "../types";
 
 const { emailOtps } = schema;
@@ -85,7 +88,7 @@ auth.post("/email/start", withDb, async (c) => {
 auth.post("/email/verify", withDb, async (c) => {
   const body = emailVerifySchema.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid_code" }, 400);
-  const { email, code } = body.data;
+  const { email, code, app } = body.data;
   const db = c.get("db");
 
   const [otp] = await db
@@ -104,19 +107,32 @@ auth.post("/email/verify", withDb, async (c) => {
 
   await db.delete(emailOtps).where(eq(emailOtps.email, email));
   const userId = await upsertUser(db, { email });
-  await startSession(c, db, userId);
-  return c.json({ ok: true });
+  const token = await startSession(c, db, userId, { cookie: !app });
+  // Browsers never see the token (their cookie is HttpOnly); only the app is given it.
+  return c.json(app ? { ok: true, token } : { ok: true });
 });
 
 // ---------- Google ----------
 const OAUTH_COOKIE = "bookit_oauth";
 const webUrl = (c: Context<AppEnv>, path = "/") => `${c.env.WEB_ORIGINS.split(",")[0]!.trim()}${path}`;
-const redirectUri = (c: Context<AppEnv>) => `${new URL(c.req.url).origin}/auth/google/callback`;
+/** Locally, `wrangler dev` reports the live address as the request's own, so API_ORIGIN (.dev.vars) is used. */
+const redirectUri = (c: Context<AppEnv>) =>
+  `${(c.env.ENVIRONMENT === "development" && c.env.API_ORIGIN) || new URL(c.req.url).origin}/auth/google/callback`;
+
+/** Where the app is reopened after Google ("scheme" in apps/mobile/app.json). */
+const APP_RETURN = "bookit://google";
+/** The app shown in a browser while developing (npm run dev:app) can't open bookit:// links. */
+const DEV_APP_RETURN = "http://localhost:8081/login";
 
 auth.get("/google", (c) => {
-  const next = safeNextPath(c.req.query("next"));
+  // The app sends a hash (43 characters) instead of a page to return to. It is remembered in `next`'s
+  // place as "app:<hash>" or "dev:<hash>", which can't be mistaken for a page: those start with "/".
+  const challenge = c.req.query("app");
+  if (challenge !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return c.json({ error: "invalid_challenge" }, 400);
+  const inBrowser = c.env.ENVIRONMENT === "development" && c.req.query("web") === "1";
+  const next = challenge ? `${inBrowser ? "dev" : "app"}:${challenge}` : safeNextPath(c.req.query("next"));
   if (!c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET)
-    return c.redirect(webUrl(c, `/login?error=google_unavailable&next=${encodeURIComponent(next)}`));
+    return googleFailed(c, next, "google_unavailable");
 
   const state = randomToken(16);
   setCookie(c, OAUTH_COOKIE, `${state}|${next}`, { ...cookieBase(c.env), path: "/auth/google", maxAge: 600 });
@@ -132,12 +148,22 @@ auth.get("/google", (c) => {
   return c.redirect(url.toString());
 });
 
+const appSignIn = (next: string) => {
+  const m = /^(app|dev):(.+)$/.exec(next);
+  return m && { url: m[1] === "dev" ? DEV_APP_RETURN : APP_RETURN, challenge: m[2]! };
+};
+
+function googleFailed(c: Context<AppEnv>, next: string, reason: string) {
+  const app = appSignIn(next);
+  if (app) return c.redirect(`${app.url}?error=${reason}`);
+  return c.redirect(webUrl(c, `/login?error=${reason}&next=${encodeURIComponent(safeNextPath(next))}`));
+}
+
 auth.get("/google/callback", withDb, async (c) => {
   const saved = getCookie(c, OAUTH_COOKIE) ?? "";
   deleteCookie(c, OAUTH_COOKIE, { ...cookieBase(c.env), path: "/auth/google" });
   const [state, next = "/"] = saved.split("|");
-  const fail = (reason: string) =>
-    c.redirect(webUrl(c, `/login?error=${reason}&next=${encodeURIComponent(safeNextPath(next))}`));
+  const fail = (reason: string) => googleFailed(c, next, reason);
 
   const code = c.req.query("code");
   if (c.req.query("error")) return fail("google_cancelled");
@@ -173,8 +199,17 @@ auth.get("/google/callback", withDb, async (c) => {
 
   const db = c.get("db");
   const userId = await upsertUser(db, { email: claims.email, name: claims.name, avatarUrl: claims.picture });
+  const app = appSignIn(next);
+  if (app) return c.redirect(`${app.url}?code=${encodeURIComponent(await makeAppCode(c.env, userId, app.challenge))}`);
   await startSession(c, db, userId);
   return c.redirect(webUrl(c, safeNextPath(next)));
+});
+
+auth.post("/google/app", withDb, async (c) => {
+  const body = appGoogleSchema.safeParse(await c.req.json().catch(() => null));
+  const userId = body.success ? await readAppCode(c.env, body.data.code, body.data.verifier) : null;
+  if (!userId) return c.json({ error: "google_failed" }, 400);
+  return c.json({ ok: true, token: await startSession(c, c.get("db"), userId, { cookie: false }) });
 });
 
 function parseJwtPayload(jwt?: string) {

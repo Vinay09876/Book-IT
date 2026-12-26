@@ -46,6 +46,8 @@ Everything is written in **TypeScript** (JavaScript that catches mistakes before
 
 ### Mobile app (`apps/mobile`)
 React Native with Expo: one TypeScript codebase for Android and iPhone. It uses the same backend as the website.
+It does everything a customer can do on the website: movies, login (Google or email code), live seats, payment, my bookings, and QR tickets
+that open without internet. Payment opens a small page of our website (`/pay/...`) in the phone's browser, with the same Razorpay window.
 
 ### Backend (`apps/api`)
 | Package | What it does |
@@ -105,7 +107,7 @@ bookit/
       src/email.ts          emails
       src/cleanup.ts, alerts.ts, daily-report.ts   automatic jobs
       test/                 automated tests
-    mobile/                 MOBILE APP for customers (in progress, not published)
+    mobile/                 MOBILE APP for customers (not published)
       src/app/              the app's screens
   packages/
     db/                     DATABASE
