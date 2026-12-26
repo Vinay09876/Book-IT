@@ -13,6 +13,7 @@ thousands of concurrent users.
 |---|---|---|
 | `apps/web` | Next.js (App Router, TS, Tailwind): customer site, partner panel, admin | Cloudflare Workers via `@opennextjs/cloudflare` |
 | `apps/api` | Hono REST API + `ShowSeats` Durable Object | Cloudflare Workers (wrangler) |
+| `apps/mobile` | Expo (React Native) customer app. NOT an npm workspace: own node_modules, because its React version must match Expo's | Android / iPhone |
 | `packages/db` | Drizzle ORM schema, migrations, seed | Neon PostgreSQL (via Hyperdrive in prod) |
 | `packages/shared` | Zod schemas, types, constants shared by web + api | — |
 
@@ -23,7 +24,10 @@ npm run dev:web          # Next.js on http://localhost:3100
 npm run dev              # API + web together (dev mode: slower, compiles on demand)
 npm run preview          # production build on :3100, to judge real speed
 npm run dev:api          # API on http://localhost:8787
-npm run typecheck        # all workspaces
+npm run typecheck        # all workspaces (not the app: npm run typecheck:app)
+npm run app:install      # install the mobile app's packages (separate from npm install)
+npm run dev:app          # API + mobile app in the browser at http://localhost:8081, private to this computer
+npm run dev:app:phone    # same, but reachable by a phone on the same Wi-Fi (Expo Go); opens the API to that network
 npm test                 # API tests (in-memory database, fake Razorpay; never touches real data)
 npm run db:generate      # create SQL migration from schema changes
 npm run db:migrate       # apply migrations (needs DATABASE_URL in packages/db/.env)

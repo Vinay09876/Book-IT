@@ -2,7 +2,8 @@
   "name": "bookit",
   "private": true,
   "workspaces": [
-    "apps/*",
+    "apps/api",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
@@ -11,6 +12,10 @@
     "preview": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"wait-on -t 90000 http-get://127.0.0.1:8787/health && npm run build:web && npm run start -w web\"",
     "dev:web": "node scripts/log-to-file.mjs web -- npm run dev -w web",
     "dev:api": "node scripts/log-to-file.mjs api -- npm run dev -w api",
+    "app:install": "npm install --prefix apps/mobile",
+    "dev:app": "concurrently -k -n api,app -c blue,green \"npm run dev:api\" \"npm run web --prefix apps/mobile\"",
+    "dev:app:phone": "concurrently -k -n api,app -c blue,green \"npm run dev:api -- -- --ip 0.0.0.0\" \"npm run start --prefix apps/mobile\"",
+    "typecheck:app": "npm run typecheck --prefix apps/mobile",
     "build:web": "npm run build -w web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

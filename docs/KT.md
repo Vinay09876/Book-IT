@@ -44,6 +44,9 @@ Everything is written in **TypeScript** (JavaScript that catches mistakes before
 | `uqr` | Draws the QR code on the ticket |
 | `jsqr` | Reads QR codes with the phone camera at the gate |
 
+### Mobile app (`apps/mobile`)
+React Native with Expo: one TypeScript codebase for Android and iPhone. It uses the same backend as the website.
+
 ### Backend (`apps/api`)
 | Package | What it does |
 |---|---|
@@ -77,7 +80,7 @@ There are **two databases**:
 
 ## 4. Folder structure
 
-It is one repository with four parts ("monorepo", using npm workspaces).
+It is one repository with five parts ("monorepo", using npm workspaces).
 
 ```
 bookit/
@@ -102,6 +105,8 @@ bookit/
       src/email.ts          emails
       src/cleanup.ts, alerts.ts, daily-report.ts   automatic jobs
       test/                 automated tests
+    mobile/                 MOBILE APP for customers (in progress, not published)
+      src/app/              the app's screens
   packages/
     db/                     DATABASE
       src/schema.ts         all tables
@@ -206,6 +211,7 @@ To make someone admin on the live site, they sign in once, then you run `npm run
 | Command | Use |
 |---|---|
 | `npm run dev` | Run everything on your computer: http://localhost:3100 |
+| `npm run dev:app` | Run the mobile app in the browser: http://localhost:8081 |
 | `npm test` | Run the automated tests |
 | `npm run typecheck` | Check the code for mistakes |
 | `npm run deploy:api` / `npm run deploy:web` | Put the backend / website live |

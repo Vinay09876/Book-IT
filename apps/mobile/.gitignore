@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.env*.local
+# generated native folders
+/ios
+/android

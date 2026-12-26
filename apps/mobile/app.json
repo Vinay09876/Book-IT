@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Book It",
+    "slug": "bookit",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "bookit",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070b14",
+    "ios": { "bundleIdentifier": "com.vinaycode.bookit" },
+    "android": {
+      "package": "com.vinaycode.bookit",
+      "adaptiveIcon": { "backgroundColor": "#0d1830", "foregroundImage": "./assets/adaptive-icon.png" }
+    },
+    "web": { "output": "single", "favicon": "./assets/logo.png" },
+    "plugins": [
+      "expo-router",
+      ["expo-splash-screen", { "backgroundColor": "#070b14", "image": "./assets/icon.png", "imageWidth": 120 }],
+      [
+        "expo-location",
+        { "locationWhenInUsePermission": "Book It uses your location once, to pick your city." }
+      ]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}

@@ -8,3 +8,6 @@ export * from "./booking";
 export * from "./pricing";
 export * from "./partner";
 export * from "./movies";
+export * from "./catalog";
+export * from "./cities";
+export * from "./format";
