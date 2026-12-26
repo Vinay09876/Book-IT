@@ -217,6 +217,8 @@ To make someone admin on the live site, they sign in once, then you run `npm run
 | `npm run deploy:api` / `npm run deploy:web` | Put the backend / website live |
 | `npm run logs:failures` | Save the live site's failed requests to a file |
 | `npm run db:generate`, `npm run db:migrate` | Create a table change, apply it to the test database |
+| `npm run db:live -- live-demo` | Live site: Demo Theatre in Hyderabad with shows for the next 7 days. Run it again each week |
+| `npm run db:live -- pause-demo` | Take the Demo Theatre off the live site |
 | `npm run db:live -- migrate` | Apply it to the live database (before deploying the API) |
 
 Passwords and keys are never in the code. They are in `.env`, `.dev.vars` and Cloudflare. Never share those files.
@@ -241,7 +243,8 @@ Other free limits: about 100,000 requests a day, 100 emails a day, and 0.5 GB of
 ## 13. What is left before real launch
 
 1. Razorpay approves the KYC and confirms an individual can sell tickets.
-2. Put the live Razorpay keys in Cloudflare, and add the webhook in Razorpay Live Mode.
+2. Take the Demo Theatre off the live site (`npm run db:live -- pause-demo`), so it can never take real money.
+   Then put the live Razorpay keys in Cloudflare, and add the webhook in Razorpay Live Mode.
 3. Sign up the first theatre, and set up its screens and shows.
 4. Make one small real payment and refund it.
 5. Have a CA or lawyer review the Terms and Refund policy, and your tax duties.

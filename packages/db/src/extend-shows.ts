@@ -6,7 +6,7 @@
  *   npm run db:extend-shows
  */
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
-import { DEMO_THEATRES } from "./demo-theatres";
+import { DEMO_THEATRES, istDate } from "./demo-theatres";
 import { createDb } from "./index";
 import * as s from "./schema";
 
@@ -19,12 +19,6 @@ const db = createDb(process.env.DATABASE_URL);
 const DAYS = 7;
 const SLOTS: [number, number][] = [[10, 0], [13, 30], [17, 0], [20, 30]];
 const PRICES = { classic: 15000, premium: 22000, recliner: 35000 };
-
-/** A UTC Date for a wall-clock time in India (UTC+5:30). */
-function istDate(dayOffset: number, hh: number, mm: number): Date {
-  const nowIst = new Date(Date.now() + 330 * 60_000);
-  return new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + dayOffset, hh, mm) - 330 * 60_000);
-}
 
 async function main() {
   const movies = await db.select().from(s.movies).where(eq(s.movies.status, "now_showing"));

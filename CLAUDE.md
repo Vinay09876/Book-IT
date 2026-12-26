@@ -38,6 +38,7 @@ npm run db:demo-theatres # add missing sample theatres from demo-theatres.ts (th
 npm run db:synopses      # fill missing movie descriptions from Wikipedia, credited (`-- --dry` to preview)
 npm run db:make-admin -- you@example.com  # give an account the admin role (approve theatres at /admin)
 npm run db:live -- migrate          # same scripts, but on the LIVE database (migrate, make-admin, cities, synopses, ...)
+npm run db:live -- live-demo        # LIVE: labelled Demo Theatre in Hyderabad + next 7 days of shows (run again to extend; pause-demo removes it)
 npm run logs:live         # record LIVE api+web logs into logs/live/*.log while it runs (`-- api` for API only)
 npm run logs:failures     # write saved LIVE failures (last 14 days) to logs/live/failures-DATE.log (`-- test` for test DB)
 npm run posters          # attach images from posters-inbox/ (dev only)

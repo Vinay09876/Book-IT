@@ -57,6 +57,25 @@ export const DEMO_THEATRES: DemoTheatre[] = [
   { citySlug: "vijayawada", name: "Kanaka Talkies", slug: "kanaka-talkies-governorpet", address: "Governorpet, Vijayawada", convenienceFeePaise: 1500, screens: 1 },
 ];
 
+/**
+ * The one demo theatre for the LIVE site (live-demo.ts). Name and address say it isn't real, because
+ * they are what customers see in showtimes, at checkout, on the ticket and in the ticket email.
+ */
+export const LIVE_DEMO_THEATRE: DemoTheatre = {
+  citySlug: "hyderabad",
+  name: "Demo Theatre (not a real cinema)",
+  slug: "demo-theatre",
+  address: "Sample shows for trying Book It. Tickets are not valid at any cinema.",
+  convenienceFeePaise: 2000,
+  screens: 1,
+};
+
+/** A UTC Date for a wall-clock time in India (UTC+5:30), `dayOffset` days from today. */
+export function istDate(dayOffset: number, hh: number, mm: number): Date {
+  const nowIst = new Date(Date.now() + 330 * 60_000);
+  return new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + dayOffset, hh, mm) - 330 * 60_000);
+}
+
 /** Screens for one theatre, ready to insert. */
 export const demoScreens = (theatreId: string, count: number) =>
   Array.from({ length: count }, (_, i) => {

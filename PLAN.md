@@ -140,10 +140,11 @@ Cloudflare edge (CDN cache, DDoS protection, rate limiting)
 
 ### Phase 3 — Go live
 - [x] Theatre sign-up kit: /for-theatres landing page (footer "For theatres", About, Partner Panel link, sitemap) + docs/pitch/ (A4 flyer PDF/PNG with QR, flyer.html source, HOW_TO_PITCH.md visit guide)
-- [ ] Razorpay KYC → live keys. KYC submitted 24 Dec 2026 as Individual (CKYC + bank verified); billing/statement name must be the PAN name (STATEMENT_NAME in packages/shared/src/constants.ts, shown at checkout and in ticket emails). Support ticket #22528761 asks whether ticketing as an individual is allowed. On activation: live keys as Cloudflare secrets + Live Mode webhook
+- [ ] Razorpay KYC → live keys. KYC submitted 24 Dec 2026 as Individual (CKYC + bank verified); billing/statement name must be the PAN name (STATEMENT_NAME in packages/shared/src/constants.ts, shown at checkout and in ticket emails). Support ticket #22528761 asks whether ticketing as an individual is allowed. On activation: first `npm run db:live -- pause-demo` (the Demo Theatre must never take real money), then live keys as Cloudflare secrets + Live Mode webhook
 - [x] Legal pages: Terms, Privacy, Refund & Cancellation, Contact, Shipping (CA/lawyer review still to do, see Phase 1)
 - [x] Webhook retry fix (25 Dec 2026): an event whose processing crashed is finished on Razorpay's retry instead of being skipped as a duplicate; an already-made refund is recorded as refunded. Tests: `npm test` (in-memory Postgres + fake Razorpay).
-- [x] Sample theatres paused on the live site (25 Dec 2026, `npm run db:live -- pause-demo`; nothing deleted, test tickets kept). Shows of a paused theatre can't be booked from a direct link either. The site has no shows until the first real theatre joins
+- [x] Sample theatres paused on the live site (25 Dec 2026, `npm run db:live -- pause-demo`; nothing deleted, test tickets kept). Shows of a paused theatre can't be booked from a direct link either. The site's only shows are the Demo Theatre's until the first real theatre joins
+- [x] Demo Theatre (not a real cinema) in Hyderabad on the live site, for people trying it out (26 Dec 2026). Shows last 7 days: `npm run db:live -- live-demo` adds the next days
 - [x] SEO: metadata, canonical URLs, Open Graph, sitemap.xml, robots.txt, Movie JSON-LD. Hidden from Google until launch: flip ALLOW_INDEXING in apps/web/scripts/deploy.mjs
 - [ ] Google Search Console verification + sitemap submission
 - [x] Final KT for the owner: [docs/KT.md](docs/KT.md) (25 Dec 2026). Keep it up to date when the structure changes
